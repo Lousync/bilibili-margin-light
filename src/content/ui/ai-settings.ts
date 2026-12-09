@@ -19,10 +19,11 @@ interface AiSettingsOptions {
 interface AiReply {
   ok?: boolean;
   hasKey?: boolean;
+  invalidKey?: boolean;
   error?: string;
 }
 
-type KeyState = 'unknown' | 'saved' | 'missing';
+type KeyState = 'unknown' | 'saved' | 'missing' | 'invalid';
 
 const MODEL_SUGGESTIONS = ['deepseek-v4.1-flash', 'glm-5.3-flash', 'gpt-5.6-luna', 'claude-haiku-5-5', 'qwen3.8-flash'];
 let aiListSeq = 0;
@@ -88,8 +89,12 @@ export function createAiSettings({ get, save }: AiSettingsOptions): AiSettings {
   const testBtn = h('button', { type: 'button', class: 'ghost small' }, '测试连接');
 
   const paintKeyState = () => {
-    keyTag.textContent = keyState === 'saved' ? '已保存' : keyState === 'missing' ? '未配置' : '读取中…';
+    keyTag.textContent = keyState === 'saved' ? '已保存'
+      : keyState === 'missing' ? '未配置'
+        : keyState === 'invalid' ? '需重新填写'
+          : '读取中…';
     keyTag.toggleAttribute('data-saved', keyState === 'saved');
+    keyTag.toggleAttribute('data-invalid', keyState === 'invalid');
     paintActions();
   };
   const setStatus = (text: string, tone: 'muted' | 'ok' | 'error' = 'muted') => {
@@ -102,8 +107,8 @@ export function createAiSettings({ get, save }: AiSettingsOptions): AiSettings {
   };
   const paintActions = () => {
     saveBtn.disabled = busy || !keyIn.value.trim();
-    clearBtn.disabled = busy || keyState !== 'saved';
-    testBtn.disabled = busy;
+    clearBtn.disabled = busy || (keyState !== 'saved' && keyState !== 'invalid');
+    testBtn.disabled = busy || keyState === 'invalid';
   };
 
   const refreshKeyStatus = async () => {
@@ -111,7 +116,16 @@ export function createAiSettings({ get, save }: AiSettingsOptions): AiSettings {
     try {
       const reply = await request({ margin: 'ai', op: 'key-status' });
       if (run !== keyRun) return;
-      keyState = reply?.ok && reply.hasKey ? 'saved' : 'missing';
+      if (reply?.ok) {
+        if (reply.invalidKey) {
+          keyState = 'invalid';
+          setStatus('已保存的 API key 含有中文、空格或其他非法字符；请清除后只粘贴 OpenCode 的 key 本身。', 'error');
+        } else {
+          keyState = reply.hasKey ? 'saved' : 'missing';
+        }
+      } else {
+        keyState = 'missing';
+      }
       paintKeyState();
     } catch {
       if (run !== keyRun) return;

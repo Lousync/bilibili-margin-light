@@ -39,6 +39,7 @@ export interface AiHome {
 interface AiKeyReply {
   ok?: boolean;
   hasKey?: boolean;
+  invalidKey?: boolean;
   error?: string;
 }
 
@@ -272,7 +273,7 @@ export function createAiHome(
         hasKey = null;
         keyFailure = reply.error || '返回了无效状态';
       } else {
-        hasKey = !!reply.hasKey;
+        hasKey = !!reply.hasKey && !reply.invalidKey;
         keyFailure = '';
       }
     } catch {
@@ -582,10 +583,12 @@ export function createAiHome(
       if (destroyed || token !== generation) return;
       if (!status) throw new Error('无法连接扩展后台，请刷新页面后重试');
       if (!status.ok) throw new Error(status.error || '无法检查 API key');
-      if (!status.hasKey) {
+      if (!status.hasKey || status.invalidKey) {
         hasKey = false;
         keyFailure = '';
-        throw new Error('还没有配置 OpenCode API key，请到设置里填写');
+        throw new Error(status.invalidKey
+          ? 'API key 含中文、空格或其他非法字符，请到设置里清除后只粘贴 key 本身'
+          : '还没有配置 OpenCode API key，请到设置里填写');
       }
       hasKey = true;
       keyFailure = '';

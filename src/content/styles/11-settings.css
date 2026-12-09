@@ -189,6 +189,8 @@
 .ai-key-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
 .ai-key-state[data-saved] { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .ai-key-state[data-saved]::before { background: var(--accent); }
+.ai-key-state[data-invalid] { color: #c94f4f; background: color-mix(in srgb, #c94f4f 12%, transparent); }
+.ai-key-state[data-invalid]::before { background: #c94f4f; }
 .ai-key-status { flex: 1 1 200px; min-width: 0; margin: 0; color: var(--muted); font: 12px/1.5 var(--sans); overflow-wrap: anywhere; }
 .ai-key-status[data-tone="ok"] { color: var(--accent-text); }
 .ai-key-status[data-tone="error"] { color: #c94f4f; }

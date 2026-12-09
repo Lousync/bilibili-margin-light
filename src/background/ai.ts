@@ -12,6 +12,10 @@ const AI_KEY = 'margin:ai-key';
 const AI_SESSION = 'margin:ai-session';
 const MAX_KEY = 500;
 const TIMEOUT = 60_000;
+/** API key 必须是不含空白的可打印 ASCII；请求头不能带中文/全角字符。 */
+const KEY_PATTERN = /^[\x21-\x7E]{8,}$/;
+const validKey = (value: unknown): value is string =>
+  typeof value === 'string' && KEY_PATTERN.test(value.trim());
 
 /** OpenCode Go 要求稳定的 x-opencode-session；存在本地，扩展重启后继续复用。 */
 async function sessionId(): Promise<string> {
@@ -51,9 +55,14 @@ const cleanCandidates = (value: unknown): AiCandidate[] => {
   return out;
 };
 
-async function keyStatus(): Promise<{ ok: true; hasKey: boolean }> {
+async function keyStatus(): Promise<{ ok: true; hasKey: boolean; invalidKey: boolean }> {
   const stored = await chrome.storage.local.get(AI_KEY).catch(() => ({})) as Record<string, unknown>;
-  return { ok: true, hasKey: typeof stored[AI_KEY] === 'string' && stored[AI_KEY].length > 0 };
+  const key = stored[AI_KEY];
+  return {
+    ok: true,
+    hasKey: typeof key === 'string' && key.trim().length > 0,
+    invalidKey: typeof key === 'string' && key.trim().length > 0 && !validKey(key),
+  };
 }
 
 async function callModel(opts: {
@@ -65,6 +74,7 @@ async function callModel(opts: {
   const stored = await chrome.storage.local.get(AI_KEY).catch(() => ({})) as Record<string, unknown>;
   const key = typeof stored[AI_KEY] === 'string' ? stored[AI_KEY].trim() : '';
   if (!key) return { ok: false, error: '还没有配置 API key' };
+  if (!validKey(key)) return { ok: false, error: '已保存的 API key 含中文、空格或其他非法字符，请在设置里清除后重新粘贴' };
   if (!isProvider(opts.provider)) return { ok: false, error: '不支持的 AI 服务' };
 
   const session = await sessionId();
@@ -88,9 +98,10 @@ async function callModel(opts: {
       }),
     });
   } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
     const message = error instanceof Error && error.name === 'TimeoutError'
       ? 'AI 请求超时，请稍后重试'
-      : '无法连接 AI 服务，请检查网络和端点';
+      : `无法连接 AI 服务：${detail.slice(0, 160)}`;
     return { ok: false, error: message };
   }
 
@@ -115,6 +126,7 @@ export async function handleAi(message: AiMessage): Promise<unknown> {
   if (message.op === 'set-key') {
     const key = typeof message.key === 'string' ? message.key.trim() : '';
     if (!key || key.length > MAX_KEY) return { ok: false, error: 'API key 无效' };
+    if (!validKey(key)) return { ok: false, error: 'API key 只能包含英文、数字和符号，不能有中文或空格；请只复制 OpenCode 的 key 本身' };
     await chrome.storage.local.set({ [AI_KEY]: key });
     return { ok: true };
   }
