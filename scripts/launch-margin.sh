@@ -13,10 +13,16 @@ if [ ! -f "$DIST/manifest.json" ]; then
   exit 1
 fi
 
-if pgrep -f "$BIN" >/dev/null 2>&1; then
-  echo "Chromium 已在运行：命令行 --load-extension 不会注入已存在的实例。" >&2
-  echo "请先关闭 Chromium，或在 chrome://extensions 手动加载：$DIST" >&2
-  exit 1
+PROFILE="${CHROMIUM_PROFILE:-$HOME/snap/chromium/common/chromium}"
+LOCK="$PROFILE/SingletonLock"
+if [ -L "$LOCK" ]; then
+  LOCK_TARGET="$(readlink "$LOCK")"
+  LOCK_PID="${LOCK_TARGET##*-}"
+  if kill -0 "$LOCK_PID" 2>/dev/null && grep -qE 'chrome|chromium' "/proc/$LOCK_PID/comm" 2>/dev/null; then
+    echo "Chromium 已在运行：命令行 --load-extension 不会注入已存在的实例。" >&2
+    echo "请先关闭 Chromium，或在 chrome://extensions 手动加载：$DIST" >&2
+    exit 1
+  fi
 fi
 
 exec "$BIN" \
