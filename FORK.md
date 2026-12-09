@@ -106,6 +106,20 @@ npm run build
   - `src/content/ui/app.ts`：`groups` tab 的挂载、切换、刷新。
 - 数据模型和聚合函数的单测在 `tests/unit/follow-groups.test.ts`。
 
+### 6. 首页收藏夹
+
+- 设置字段：`Settings.homeFavFolders: string[]`，保存要显示的收藏夹 id；顺序就是首页区块顺序。
+- 数据层：`src/content/api/home-favorites.ts`
+  - `folders()` 读取自己的收藏夹列表（最多 5 页），只读名称、封面、数量、私密标记。
+  - `folderVideos()` 每个选中的收藏夹取最近 20 条普通视频；内存缓存 10 分钟。
+  - `buildFavSections()` 按选择顺序生成区块，跳过已删除/无效收藏夹。
+- UI：
+  - `src/content/ui/fav-picker.ts`：设置页里的收藏夹勾选列表，勾选后立即保存。
+  - `src/content/ui/favorites-home.ts`：首页「收藏夹」tab 的区块，支持展开/收起、空状态、partial 提示。
+  - `src/content/ui/app.ts`：`fav` tab 的挂载、切换、刷新；`openFavSettings()` 定位到 `#stg-home-faves`。
+- 限制：当前只展示收藏夹里的普通视频（`type=2`）；番剧、课程、音频等资源会显示“没有可展示的普通视频”，后续可扩展 PGC 卡片。
+- 单测在 `tests/unit/home-favorites.test.ts`。
+
 ## 风险与边界
 
 - **选择器是主要维护成本**：B 站改版会先坏 `native-filter.ts` 的 `RULES`、`global.css` 的 `col_*`、原生卡片文本解析；自家 `article.card` 结构风险较低。
