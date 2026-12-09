@@ -9,7 +9,7 @@
 | --- | --- | --- |
 | `upstream` | `git@github.com:jiuyang5354/bilibili-margin.git` | 上游正式仓库 |
 | `gitee` | `https://gitee.com/jiuyang5354/bilibili-margin.git` | 上游国内镜像，拉取快 |
-| `origin` | `git@github.com:Lousync/bilibili-margin.git` | 个人 GitHub fork（尚未创建） |
+| `origin` | `git@github.com:Lousync/bilibili-margin-light.git` | 个人 GitHub 仓库（已创建） |
 
 | 分支 | 用途 |
 | --- | --- |
@@ -114,13 +114,14 @@ npm run build
 - **不要绕过付费/登录/地区限制**；扩展只改本地渲染。
 - 每次改完至少跑 `npm run build` + `npm run test:unit`；涉及首页/视频页再跑对应 Playwright 脚本。
 
-## GitHub fork 尚未创建
+## GitHub 远端仓库
 
-当前 `origin` 指向 `git@github.com:Lousync/bilibili-margin.git`，但该仓库还不存在。
-在 GitHub 上打开上游仓库点 **Fork**（或新建同名空仓库）后，执行：
+个人仓库已创建：<https://github.com/Lousync/bilibili-margin-light>。
+当前 `origin` 指向 `git@github.com:Lousync/bilibili-margin-light.git`，已推送并跟踪 `custom/quiet`。
+后续改完提交后直接：
 
 ```bash
-git push -u origin custom/quiet
+git push
 ```
 
-即可把定制分支推上去。
+`dev` / `main` 目前没有推到 `origin`；需要时再执行 `git push origin dev main`。
