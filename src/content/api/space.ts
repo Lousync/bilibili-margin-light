@@ -229,8 +229,8 @@ export function createSpaceSearch(mid: BiliId, keyword: string, order: VideoOrde
 /** 投稿筛选：B 站原生空间「更多筛选」里的「充电专属」用的就是 special_type=charging */
 export type VideoKind = 'all' | 'charging';
 
-export async function spaceVideos(mid: BiliId, pn: number, order: VideoOrder, keyword = '', signal?: AbortSignal, kind: VideoKind = 'all'): Promise<{ list: Video[]; total: number; charging: number }> {
-  const params: Record<string, string | number> = { mid, ps: 30, pn, order, tid: 0, keyword, order_avoided: 'true', platform: 'web', web_location: 1550101 };
+export async function spaceVideos(mid: BiliId, pn: number, order: VideoOrder, keyword = '', signal?: AbortSignal, kind: VideoKind = 'all', ps = 30): Promise<{ list: Video[]; total: number; charging: number }> {
+  const params: Record<string, string | number> = { mid, ps, pn, order, tid: 0, keyword, order_avoided: 'true', platform: 'web', web_location: 1550101 };
   if (kind === 'charging') params.special_type = 'charging';
   const d = await getWbi<any>('/x/space/wbi/arc/search', params, signal);
   const list: Video[] = (d.list?.vlist ?? []).map((v: any) => ({

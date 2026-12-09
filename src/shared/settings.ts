@@ -11,6 +11,44 @@ export function normalizeClassicSources(value: unknown): ClassicSource[] {
   return active.length ? active : [...CLASSIC_SOURCES];
 }
 
+/** 首页手动分组：一组关注 UP 的合集，每组在首页显示成一行卡片 */
+export interface HomeGroup { id: string; name: string; mids: string[] }
+export const HOME_GROUP_SIZES = [4, 6, 8, 12] as const;
+export type HomeGroupSize = typeof HOME_GROUP_SIZES[number];
+const HOME_GROUP_LIMIT = 30;
+const HOME_GROUP_MIDS_LIMIT = 500;
+
+export function newHomeGroupId(): string {
+  return `g-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function normalizeHomeGroupSize(value: unknown): HomeGroupSize {
+  return value === 4 || value === 6 || value === 8 || value === 12 ? value : 8;
+}
+
+/** 只保留可用的分组结构；缺失/重复的 id 会生成稳定的本地 id。 */
+export function normalizeHomeGroups(value: unknown): HomeGroup[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const out: HomeGroup[] = [];
+  for (const [index, raw] of value.entries()) {
+    if (!raw || typeof raw !== 'object') continue;
+    const r = raw as Record<string, unknown>;
+    const name = typeof r.name === 'string' ? r.name.trim().slice(0, 24) : '';
+    if (!name) continue;
+    let id = typeof r.id === 'string' ? r.id.trim().slice(0, 64) : '';
+    if (!id) id = `g-${index + 1}`;
+    while (seen.has(id)) id = `${id}-${seen.size + 1}`;
+    const mids = Array.isArray(r.mids)
+      ? [...new Set(r.mids.map(m => String(m).trim()).filter(m => /^[1-9]\d{0,19}$/.test(m)))].slice(0, HOME_GROUP_MIDS_LIMIT)
+      : [];
+    seen.add(id);
+    out.push({ id, name, mids });
+    if (out.length >= HOME_GROUP_LIMIT) break;
+  }
+  return out;
+}
+
 export const REDESIGN_PAGES = ['home', 'feed', 'live', 'watch'] as const;
 export type RedesignPage = typeof REDESIGN_PAGES[number];
 export const REDESIGN_LABELS: Record<RedesignPage, string> = { home: '首页', feed: '动态', live: '直播', watch: '播放页' };
@@ -115,9 +153,15 @@ export interface Settings {
   replyTree: boolean;
   /** 首页每行几个视频：0 = 按窗口宽度自动，4 / 5 = 固定 */
   cols: 0 | 4 | 5 | 6;
-  /** 首页默认分区；rcmd / popular 是旧值，读取时统一归一为 following */
-  homeDefaultTab: 'rcmd' | 'popular' | 'following' | 'classic';
+  /** 首页默认分区；rcmd / popular / following 是旧值，读取时统一归一为 groups */
+  homeDefaultTab: 'rcmd' | 'popular' | 'following' | 'groups' | 'classic';
   classicSources: ClassicSource[];
+  /** 首页手动分组；空数组时首页回退成全部关注 */
+  homeGroups: HomeGroup[];
+  /** 每个分组默认显示几张卡片 */
+  homeGroupSize: HomeGroupSize;
+  /** 未归入任何分组的关注 UP 单独成区 */
+  homeGroupUngrouped: boolean;
   homeWidth: 'current' | 'compact' | 'fluid';
   /** 点击当前分类标签刷新列表 */
   tabRefresh: boolean;
@@ -248,8 +292,11 @@ export const DEFAULTS: Settings = {
   speedKeys: true,
   replyTree: true,
   cols: 0,
-  homeDefaultTab: 'following',
+  homeDefaultTab: 'groups',
   classicSources: [...CLASSIC_SOURCES],
+  homeGroups: [],
+  homeGroupSize: 8,
+  homeGroupUngrouped: true,
   homeWidth: 'current',
   tabRefresh: false,
   batchNav: false,
@@ -356,8 +403,11 @@ function merge(raw: (Partial<Settings> & { autoUpdate?: unknown; palette?: unkno
     dynamicSize: r.dynamicSize === 14 || r.dynamicSize === 18 || r.dynamicSize === 20 ? r.dynamicSize : 16,
     feedAutoRefresh: r.feedAutoRefresh === true,
     zoom: r.zoom === 110 || r.zoom === 120 ? r.zoom : 100,
-    homeDefaultTab: r.homeDefaultTab === 'classic' ? 'classic' : 'following',
+    homeDefaultTab: r.homeDefaultTab === 'classic' ? 'classic' : 'groups',
     classicSources: normalizeClassicSources(r.classicSources),
+    homeGroups: normalizeHomeGroups(r.homeGroups),
+    homeGroupSize: normalizeHomeGroupSize(r.homeGroupSize),
+    homeGroupUngrouped: r.homeGroupUngrouped !== false,
     homeWidth: r.homeWidth === 'compact' || r.homeWidth === 'fluid' ? r.homeWidth : 'current',
     tabRefresh: r.tabRefresh === true,
     batchNav: r.batchNav === true,
@@ -490,8 +540,11 @@ export function sanitizeSettings(raw: unknown): Settings | null {
   if (r.zoom === 100 || r.zoom === 110 || r.zoom === 120) out.zoom = r.zoom;
   if (r.titleFont === 'serif' || r.titleFont === 'sans') out.titleFont = r.titleFont;
   if (r.cols === 0 || r.cols === 4 || r.cols === 5 || r.cols === 6) out.cols = r.cols;
-  out.homeDefaultTab = r.homeDefaultTab === 'classic' ? 'classic' : 'following';
+  out.homeDefaultTab = r.homeDefaultTab === 'classic' ? 'classic' : 'groups';
   out.classicSources = normalizeClassicSources(r.classicSources);
+  out.homeGroups = normalizeHomeGroups(r.homeGroups);
+  out.homeGroupSize = normalizeHomeGroupSize(r.homeGroupSize);
+  out.homeGroupUngrouped = r.homeGroupUngrouped !== false;
   if (r.homeWidth === 'current' || r.homeWidth === 'compact' || r.homeWidth === 'fluid') out.homeWidth = r.homeWidth;
   if (typeof r.playerCorners === 'boolean') out.playerCorners = r.playerCorners;
   if (typeof r.rtxCompat === 'boolean') out.rtxCompat = r.rtxCompat;

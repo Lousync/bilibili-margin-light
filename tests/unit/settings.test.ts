@@ -135,20 +135,55 @@ describe('settings 迁移（merge / loadSettings）', () => {
     expect(clampPaletteSpeed(999)).toBe(200);
   });
   beforeEach(() => { store.clear(); setChromeMock(); });
-  it('首页默认关注，旧推荐/热门设置归一为关注，导入也保留经典标签', async () => {
-    expect(DEFAULTS.homeDefaultTab).toBe('following');
-    expect((await loadSettings()).homeDefaultTab).toBe('following');
-    for (const homeDefaultTab of ['rcmd', 'popular'] as const) {
+  it('首页默认分组，旧推荐/热门/关注设置归一为分组，导入也保留经典标签', async () => {
+    expect(DEFAULTS.homeDefaultTab).toBe('groups');
+    expect((await loadSettings()).homeDefaultTab).toBe('groups');
+    for (const homeDefaultTab of ['rcmd', 'popular', 'following'] as const) {
       store.set('margin:settings', { homeDefaultTab });
-      expect((await loadSettings()).homeDefaultTab).toBe('following');
-      expect(sanitizeSettings({ homeDefaultTab })?.homeDefaultTab).toBe('following');
+      expect((await loadSettings()).homeDefaultTab).toBe('groups');
+      expect(sanitizeSettings({ homeDefaultTab })?.homeDefaultTab).toBe('groups');
     }
     store.set('margin:settings', { homeDefaultTab: 'classic' });
     expect((await loadSettings()).homeDefaultTab).toBe('classic');
     expect(sanitizeSettings({ homeDefaultTab: 'classic' })?.homeDefaultTab).toBe('classic');
-    expect(sanitizeSettings({ homeDefaultTab: 'unknown' })?.homeDefaultTab).toBe('following');
+    expect(sanitizeSettings({ homeDefaultTab: 'unknown' })?.homeDefaultTab).toBe('groups');
     await saveSettings({ homeDefaultTab: 'rcmd' });
-    expect((await loadSettings()).homeDefaultTab).toBe('following');
+    expect((await loadSettings()).homeDefaultTab).toBe('groups');
+  });
+
+  it('首页手动分组保存、去重和非法值清洗', async () => {
+    expect(DEFAULTS.homeGroups).toEqual([]);
+    const groups = [
+      { id: 'g-en', name: '英语', mids: ['1', '2', '2'] },
+      { id: 'g-en', name: '编程', mids: ['3', '<script>', '0'] },
+      { id: '', name: '   ', mids: ['4'] },
+      { id: 'g-tech', name: '科技', mids: ['5'] },
+    ];
+    await saveSettings({ homeGroups: groups });
+    const saved = await loadSettings();
+    expect(saved.homeGroups).toHaveLength(3);
+    expect(saved.homeGroups[0]).toMatchObject({ id: 'g-en', name: '英语', mids: ['1', '2'] });
+    expect(saved.homeGroups[1].id).not.toBe('g-en');
+    expect(saved.homeGroups[1]).toMatchObject({ name: '编程', mids: ['3'] });
+    expect(saved.homeGroups[2]).toMatchObject({ id: 'g-tech', name: '科技', mids: ['5'] });
+    expect(sanitizeSettings({ homeGroups: groups })?.homeGroups).toHaveLength(3);
+    expect(sanitizeSettings({ homeGroups: 'bad' })?.homeGroups).toEqual([]);
+  });
+
+  it('分组卡片数和未分组开关可保存，非法值回落', async () => {
+    expect(DEFAULTS.homeGroupSize).toBe(8);
+    expect(DEFAULTS.homeGroupUngrouped).toBe(true);
+    for (const homeGroupSize of [4, 6, 8, 12] as const) {
+      await saveSettings({ homeGroupSize });
+      expect((await loadSettings()).homeGroupSize).toBe(homeGroupSize);
+      expect(sanitizeSettings({ homeGroupSize })?.homeGroupSize).toBe(homeGroupSize);
+    }
+    expect(sanitizeSettings({ homeGroupSize: 7 })?.homeGroupSize).toBe(8);
+    expect(sanitizeSettings({ homeGroupSize: '8' })?.homeGroupSize).toBe(8);
+    await saveSettings({ homeGroupUngrouped: false });
+    expect((await loadSettings()).homeGroupUngrouped).toBe(false);
+    expect(sanitizeSettings({ homeGroupUngrouped: false })?.homeGroupUngrouped).toBe(false);
+    expect(sanitizeSettings({ homeGroupUngrouped: 'false' })?.homeGroupUngrouped).toBe(true);
   });
 
   it('热搜默认隐藏，旧配置和导入都不能重新打开', async () => {
