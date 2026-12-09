@@ -49,6 +49,18 @@ export function normalizeHomeGroups(value: unknown): HomeGroup[] {
   return out;
 }
 
+/** 首页要显示的收藏夹 id；顺序就是首页区块顺序。 */
+export function normalizeHomeFavFolders(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (const raw of value) {
+    const id = String(raw).trim();
+    if (/^[1-9]\d{0,19}$/.test(id) && !out.includes(id)) out.push(id);
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
 export const REDESIGN_PAGES = ['home', 'feed', 'live', 'watch'] as const;
 export type RedesignPage = typeof REDESIGN_PAGES[number];
 export const REDESIGN_LABELS: Record<RedesignPage, string> = { home: '首页', feed: '动态', live: '直播', watch: '播放页' };
@@ -154,7 +166,7 @@ export interface Settings {
   /** 首页每行几个视频：0 = 按窗口宽度自动，4 / 5 = 固定 */
   cols: 0 | 4 | 5 | 6;
   /** 首页默认分区；rcmd / popular / following 是旧值，读取时统一归一为 groups */
-  homeDefaultTab: 'rcmd' | 'popular' | 'following' | 'groups' | 'classic';
+  homeDefaultTab: 'rcmd' | 'popular' | 'following' | 'groups' | 'fav' | 'classic';
   classicSources: ClassicSource[];
   /** 首页手动分组；空数组时首页回退成全部关注 */
   homeGroups: HomeGroup[];
@@ -162,6 +174,8 @@ export interface Settings {
   homeGroupSize: HomeGroupSize;
   /** 未归入任何分组的关注 UP 单独成区 */
   homeGroupUngrouped: boolean;
+  /** 首页「收藏夹」标签要显示的收藏夹 id；空 = 还没选择 */
+  homeFavFolders: string[];
   homeWidth: 'current' | 'compact' | 'fluid';
   /** 点击当前分类标签刷新列表 */
   tabRefresh: boolean;
@@ -297,6 +311,7 @@ export const DEFAULTS: Settings = {
   homeGroups: [],
   homeGroupSize: 8,
   homeGroupUngrouped: true,
+  homeFavFolders: [],
   homeWidth: 'current',
   tabRefresh: false,
   batchNav: false,
@@ -403,11 +418,12 @@ function merge(raw: (Partial<Settings> & { autoUpdate?: unknown; palette?: unkno
     dynamicSize: r.dynamicSize === 14 || r.dynamicSize === 18 || r.dynamicSize === 20 ? r.dynamicSize : 16,
     feedAutoRefresh: r.feedAutoRefresh === true,
     zoom: r.zoom === 110 || r.zoom === 120 ? r.zoom : 100,
-    homeDefaultTab: r.homeDefaultTab === 'classic' ? 'classic' : 'groups',
+    homeDefaultTab: r.homeDefaultTab === 'classic' ? 'classic' : r.homeDefaultTab === 'fav' ? 'fav' : 'groups',
     classicSources: normalizeClassicSources(r.classicSources),
     homeGroups: normalizeHomeGroups(r.homeGroups),
     homeGroupSize: normalizeHomeGroupSize(r.homeGroupSize),
     homeGroupUngrouped: r.homeGroupUngrouped !== false,
+    homeFavFolders: normalizeHomeFavFolders(r.homeFavFolders),
     homeWidth: r.homeWidth === 'compact' || r.homeWidth === 'fluid' ? r.homeWidth : 'current',
     tabRefresh: r.tabRefresh === true,
     batchNav: r.batchNav === true,
@@ -540,11 +556,12 @@ export function sanitizeSettings(raw: unknown): Settings | null {
   if (r.zoom === 100 || r.zoom === 110 || r.zoom === 120) out.zoom = r.zoom;
   if (r.titleFont === 'serif' || r.titleFont === 'sans') out.titleFont = r.titleFont;
   if (r.cols === 0 || r.cols === 4 || r.cols === 5 || r.cols === 6) out.cols = r.cols;
-  out.homeDefaultTab = r.homeDefaultTab === 'classic' ? 'classic' : 'groups';
+  out.homeDefaultTab = r.homeDefaultTab === 'classic' ? 'classic' : r.homeDefaultTab === 'fav' ? 'fav' : 'groups';
   out.classicSources = normalizeClassicSources(r.classicSources);
   out.homeGroups = normalizeHomeGroups(r.homeGroups);
   out.homeGroupSize = normalizeHomeGroupSize(r.homeGroupSize);
   out.homeGroupUngrouped = r.homeGroupUngrouped !== false;
+  out.homeFavFolders = normalizeHomeFavFolders(r.homeFavFolders);
   if (r.homeWidth === 'current' || r.homeWidth === 'compact' || r.homeWidth === 'fluid') out.homeWidth = r.homeWidth;
   if (typeof r.playerCorners === 'boolean') out.playerCorners = r.playerCorners;
   if (typeof r.rtxCompat === 'boolean') out.rtxCompat = r.rtxCompat;

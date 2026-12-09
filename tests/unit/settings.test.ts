@@ -135,7 +135,7 @@ describe('settings 迁移（merge / loadSettings）', () => {
     expect(clampPaletteSpeed(999)).toBe(200);
   });
   beforeEach(() => { store.clear(); setChromeMock(); });
-  it('首页默认分组，旧推荐/热门/关注设置归一为分组，导入也保留经典标签', async () => {
+  it('首页默认分组，旧设置归一，收藏夹和经典标签可保留', async () => {
     expect(DEFAULTS.homeDefaultTab).toBe('groups');
     expect((await loadSettings()).homeDefaultTab).toBe('groups');
     for (const homeDefaultTab of ['rcmd', 'popular', 'following'] as const) {
@@ -143,12 +143,22 @@ describe('settings 迁移（merge / loadSettings）', () => {
       expect((await loadSettings()).homeDefaultTab).toBe('groups');
       expect(sanitizeSettings({ homeDefaultTab })?.homeDefaultTab).toBe('groups');
     }
-    store.set('margin:settings', { homeDefaultTab: 'classic' });
-    expect((await loadSettings()).homeDefaultTab).toBe('classic');
-    expect(sanitizeSettings({ homeDefaultTab: 'classic' })?.homeDefaultTab).toBe('classic');
+    for (const homeDefaultTab of ['classic', 'fav'] as const) {
+      store.set('margin:settings', { homeDefaultTab });
+      expect((await loadSettings()).homeDefaultTab).toBe(homeDefaultTab);
+      expect(sanitizeSettings({ homeDefaultTab })?.homeDefaultTab).toBe(homeDefaultTab);
+    }
     expect(sanitizeSettings({ homeDefaultTab: 'unknown' })?.homeDefaultTab).toBe('groups');
     await saveSettings({ homeDefaultTab: 'rcmd' });
     expect((await loadSettings()).homeDefaultTab).toBe('groups');
+  });
+
+  it('首页收藏夹选择去重并过滤非法 id', async () => {
+    expect(DEFAULTS.homeFavFolders).toEqual([]);
+    await saveSettings({ homeFavFolders: ['3393920953', '4111206553', '4111206553', '<script>', '0'] });
+    expect((await loadSettings()).homeFavFolders).toEqual(['3393920953', '4111206553']);
+    expect(sanitizeSettings({ homeFavFolders: ['1', '2', '1'] })?.homeFavFolders).toEqual(['1', '2']);
+    expect(sanitizeSettings({ homeFavFolders: 'bad' })?.homeFavFolders).toEqual([]);
   });
 
   it('首页手动分组保存、去重和非法值清洗', async () => {
