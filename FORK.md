@@ -1,0 +1,112 @@
+# MARGIN 个人 Fork 维护笔记
+
+本仓库是 [映间 MARGIN](https://github.com/jiuyang5354/bilibili-margin) 的个人 fork，基于上游 `dev` 分支。
+上游代码以 MIT 许可发布，版权归 jiuyang5354；本 fork 的修改同样遵循 MIT，分发时请保留 `LICENSE` 与署名。
+
+## 远端与分支
+
+| 远端 | 地址 | 用途 |
+| --- | --- | --- |
+| `upstream` | `git@github.com:jiuyang5354/bilibili-margin.git` | 上游正式仓库 |
+| `gitee` | `https://gitee.com/jiuyang5354/bilibili-margin.git` | 上游国内镜像，拉取快 |
+| `origin` | `git@github.com:Lousync/bilibili-margin.git` | 个人 GitHub fork（尚未创建） |
+
+| 分支 | 用途 |
+| --- | --- |
+| `main` | 上游稳定版，只读 |
+| `dev` | 跟踪 `upstream/dev`，只做同步，不直接开发 |
+| `custom/quiet` | 个人定制分支，当前工作分支 |
+
+同步上游：
+
+```bash
+git fetch upstream
+git switch dev
+git merge --ff-only upstream/dev
+git switch custom/quiet
+git rebase dev          # 有冲突时解决后 git rebase --continue
+git push origin custom/quiet
+```
+
+如果 GitHub 直连不稳定，可先 `git fetch gitee`，再把 `upstream/dev` 换成 `gitee/dev`。
+仓库当前是完整历史（867 commits），无需 `--unshallow`。
+
+## 构建与加载
+
+```bash
+npm ci
+npm run build
+```
+
+- 构建结果在 `dist/`，在 `chrome://extensions` 开启开发者模式后“加载已解压的扩展程序”，选择 `dist/`。
+- `npm run build` 会先跑 `tsc --noEmit`，并校验 `package.json`、`public/manifest.json` 与 `CHANGELOG.md` 的版本一致性。
+- 改版本号时要同步四处：`package.json`、`package-lock.json`、`public/manifest.json`、`CHANGELOG.md` / `CHANGELOG.en.md`。
+- `npm run test:unit`：685 个单元测试，基线全绿。
+- `npm run test:smoke`：需要先 build，用 Playwright 跑浏览器冒烟。
+- `npm run pack`：生成 `margin.zip`；`npm run pack:firefox` 生成 Firefox 包。
+
+## 架构速览
+
+- **构建**：`scripts/build.mjs` 用 Vite 打多入口。content script、background、popup、autoplay 等打成 IIFE；页面模块打到 `pages/*.js`，由 `src/content/main.ts` 按需动态 `import()`。
+- **启动**：`src/content/main.ts` 是总入口，先隐藏原站、注入全局 CSS，再按 `src/content/routes.ts` 判断页面：首页走 `MarginApp`，视频页走 `WatchSkin`，空间/动态/消息等走 `takeover`。
+- **UI 隔离**：首页和接管页都在 `#margin-root` 的 Shadow DOM 内渲染，样式不会污染 B 站；原生页只通过 `<html class="margin-*">` 和 `data-margin-filtered` 做全局开关。
+- **设置**：`src/shared/settings.ts` 定义 `Settings`、`DEFAULTS`、`merge()`、`sanitizeSettings()`，存储 key 为 `margin:settings`，只用 `chrome.storage.local`。写入经过 background service worker 串行化，再通过 `storage.onChanged` 广播给所有页面。
+- **首页推荐流**：不是读 B 站 DOM，而是扩展自己调 `/x/web-interface/wbi/index/top/feed/rcmd`，在 `src/content/api/feed.ts` 里取数，`src/content/ui/app.ts` 里渲染卡片、无限滚动和“换一批”。
+- **过滤**：`src/content/filter.ts` 的 `compileFilter()` 把标题关键词、UP 名/MID、最低播放量、最短时长、广告编译成一个正则/判定函数；`filter-targets.ts` 负责把 B 站对象映射成统一目标。
+- **原生页过滤**：`src/content/native-filter.ts` 用 `RULES` 选择器表 + `MutationObserver` 给原生卡片打标记，CSS 只隐藏不删节点。
+- **视频页**：`src/content/pages/watch.ts` 很薄，主要逻辑在 `src/content/ui/watch.ts`；右侧相关推荐仍是 B 站原生 DOM，`watch.css` 只做排版。自动连播由 MAIN world 的 `src/content/autoplay-ext.ts` 控制。
+- **广告/直播/课程卡片**：统一在 `src/content/global.css` 的 `html.margin-ads-hide` 规则里。
+
+## 自定义入口
+
+### 1. 首页模式（订阅优先 / 空白搜索页 / 推荐流）
+
+1. `src/shared/settings.ts`：新增 `homeMode` 字段、默认值、`merge()` 与 `sanitizeSettings()` 白名单。
+2. `src/content/ui/settings-panel.ts`：在首页分组加 `segmented` 控件，并加入 `bindings` / `sync()`。
+3. `src/content/ui/app.ts`：
+   - 构造时读取 `homeMode`；
+   - `render()` 里根据模式决定初始 tab（`recommend` / `following`）；
+   - 空白模式要跳过 grid、sentinel、`load()`；
+   - `update()` 检测模式变化并切换，不需要整页刷新。
+4. `src/content/api/feed.ts` / `app.ts` 的 `fetchBatch()` 已有推荐流和关注流分支，不需要新接口。
+
+### 2. 过滤规则
+
+- 规则类型在 `Settings.filters`（`keywords`、`ups`、`minViews`、`minDuration`）。
+- 扩字段顺序：`src/shared/settings.ts` → `src/content/filter.ts` → `src/content/filter-targets.ts` → `src/content/ui/settings-panel.ts` → 单元测试。
+- 想加“分区/tag 白名单”“最高时长”“已看过”等，优先给 `FilterTarget` 加字段，再在 `compileFilter()` 里判定。
+- 首页是渲染前过滤（不闪）；原生页是渲染后 140ms 节流标记（可能短暂可见）。
+
+### 3. 视频页净化
+
+- 隐藏右侧相关推荐：在 `src/content/watch.css` 给 `.recommend-list-v1` / `.video-page-card-small` 加 `display:none`。
+- 隐藏“接下来播放”：`.next-play`，位置约在 `watch.css` 的 280 行附近。
+- 关闭自动连播：扩 `src/content/autoplay-ext.ts` 的 `Prefs` / `DEFAULTS` / `shouldBlock`，现有 `autoplayExt` 已能阻止“推荐连播”，但依赖官方播放器为自动切集模式。
+- 播完推荐浮层：`.bpx-player-ending-wrap`，建议只加 `display:none`，不要删除节点。
+- 原则：不要删/移 `#playerWrap`、`.bpx-player-container`、`video`、`#commentapp`，保留原生播放器、弹幕和评论。
+
+### 4. 新增设置项
+
+- 布尔开关：`Settings` + `DEFAULTS` + `merge()` + `sanitizeSettings()` + `settings-panel.ts` 的 `toggle` / `bindings` / `sync()`。
+- 枚举选择：同上，把 `toggle` 换成 `segmented`。
+- 设置 UI 是原生 TS + Shadow DOM，不是 React/Vue；控件在 `src/content/ui/controls.ts`。
+- 新设置默认值要补 `tests/unit/settings.test.ts` 的四类断言：默认值、保存回读、非法值回落、`sanitizeSettings`。
+
+## 风险与边界
+
+- **选择器是主要维护成本**：B 站改版会先坏 `native-filter.ts` 的 `RULES`、`global.css` 的 `col_*`、原生卡片文本解析；自家 `article.card` 结构风险较低。
+- **接口也可能变**：推荐流字段、WBI 签名、历史游标、动态 schema 都需要回归测试。
+- **不要调用账号写接口**：例如自动“不感兴趣”、自动关注/取关。纯本地过滤，避免风控。
+- **不要绕过付费/登录/地区限制**；扩展只改本地渲染。
+- 每次改完至少跑 `npm run build` + `npm run test:unit`；涉及首页/视频页再跑对应 Playwright 脚本。
+
+## GitHub fork 尚未创建
+
+当前 `origin` 指向 `git@github.com:Lousync/bilibili-margin.git`，但该仓库还不存在。
+在 GitHub 上打开上游仓库点 **Fork**（或新建同名空仓库）后，执行：
+
+```bash
+git push -u origin custom/quiet
+```
+
+即可把定制分支推上去。
