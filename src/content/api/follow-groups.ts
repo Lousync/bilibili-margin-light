@@ -121,16 +121,27 @@ async function latestForUp(up: FollowedUp, signal: AbortSignal | undefined, refr
 }
 
 function collectVideos(members: FollowedUp[], byMid: Map<string, Video[]>, cap: number): Video[] {
+  const buckets = members.map((member) =>
+    (byMid.get(String(member.mid)) ?? [])
+      .filter((video) => video.bvid)
+      .sort((a, b) => (b.pubdate || 0) - (a.pubdate || 0)),
+  );
   const videos: Video[] = [];
   const seen = new Set<string>();
-  for (const member of members) {
-    for (const video of byMid.get(String(member.mid)) ?? []) {
-      if (!video.bvid || seen.has(video.bvid)) continue;
+  // 先保证每位 UP 的最新一条都出现，再轮流补第二条、第三条，
+  // 避免某个高产 UP 用连续投稿占满整个分组首屏。
+  for (let round = 0; videos.length < cap; round++) {
+    const batch: Video[] = [];
+    for (const bucket of buckets) {
+      const video = bucket[round];
+      if (!video || seen.has(video.bvid)) continue;
       seen.add(video.bvid);
-      videos.push(video);
+      batch.push(video);
     }
+    if (!batch.length) break;
+    batch.sort((a, b) => (b.pubdate || 0) - (a.pubdate || 0));
+    videos.push(...batch);
   }
-  videos.sort((a, b) => (b.pubdate || 0) - (a.pubdate || 0));
   return videos.slice(0, cap);
 }
 
