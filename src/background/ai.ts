@@ -9,8 +9,19 @@ export type AiMessage =
   | { margin: 'ai'; op: 'generate'; provider: AiProvider; model: string; candidates: AiCandidate[]; prompt: string };
 
 const AI_KEY = 'margin:ai-key';
+const AI_SESSION = 'margin:ai-session';
 const MAX_KEY = 500;
 const TIMEOUT = 60_000;
+
+/** OpenCode Go 要求稳定的 x-opencode-session；存在本地，扩展重启后继续复用。 */
+async function sessionId(): Promise<string> {
+  const stored = await chrome.storage.local.get(AI_SESSION).catch(() => ({})) as Record<string, unknown>;
+  const saved = typeof stored[AI_SESSION] === 'string' ? stored[AI_SESSION].trim() : '';
+  if (saved) return saved;
+  const id = crypto.randomUUID();
+  await chrome.storage.local.set({ [AI_SESSION]: id }).catch(() => {});
+  return id;
+}
 
 const isProvider = (value: unknown): value is AiProvider =>
   value === 'opencode-go' || value === 'opencode-zen';
@@ -56,6 +67,7 @@ async function callModel(opts: {
   if (!key) return { ok: false, error: '还没有配置 API key' };
   if (!isProvider(opts.provider)) return { ok: false, error: '不支持的 AI 服务' };
 
+  const session = await sessionId();
   const endpoint = `${AI_ENDPOINTS[opts.provider]}/chat/completions`;
   let response: Response;
   try {
@@ -66,6 +78,7 @@ async function callModel(opts: {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${key}`,
+        'x-opencode-session': session,
       },
       body: JSON.stringify({
         model: normalizeAiModel(opts.model),

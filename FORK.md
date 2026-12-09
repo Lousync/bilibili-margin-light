@@ -125,6 +125,7 @@ npm run build
 - 设置字段：`Settings.aiProvider`（`opencode-go` / `opencode-zen`）、`aiModel`、`aiUseHistory` / `aiUseFavorites` / `aiUseFollowing`、`aiConsent`。
 - API key 不在 Settings 里：后台 `src/background/ai.ts` 管理 `margin:ai-key`，只存 `chrome.storage.local`，不进入设置导出、不回显。
 - 端点：OpenCode Go `https://opencode.ai/zen/go/v1`，Zen `https://opencode.ai/zen/v1`；manifest 已加 `https://opencode.ai/*` 主机权限和 CSP `connect-src`。
+- OpenCode Go 要求 `x-opencode-session` 请求头；后台会生成并保存一个随机 UUID（`margin:ai-session`），测试和生成请求都会自动带上，用于路由和 prompt 缓存。
 - 数据层：
   - `src/content/api/ai-context.ts` 只收集历史 / 收藏 / 关注的标题、作者、时长、来源摘要，不发送 Cookie 或账号凭证。
   - `src/shared/ai.ts` 负责提示词、候选裁剪和 JSON 结果校验，只接受候选里真实存在的 bvid。
