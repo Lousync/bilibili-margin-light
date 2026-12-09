@@ -14,6 +14,8 @@ export interface SettingsPage extends Sheet {
   section(id: string, title: string, lead: string | null, ...kids: (Node | null | false)[]): void;
   refresh(): void;
   focusFilter(): void;
+  /** 打开设置并切到指定分类；anchor 是分类内的 CSS 选择器，会滚动到该块。 */
+  openSection(id: string, anchor?: string): void;
 }
 
 export function setSettingsDrawerOpen(drawer: HTMLElement, open: boolean) {
@@ -235,6 +237,18 @@ export function createSettingsPage(opts: { title: string; eyebrow: string; onOpe
   let releaseFocus: (() => void) | null = null;
   const api: SettingsPage = {
     el, body, section, refresh: () => applyFilter(), focusFilter: () => modifiedBtn.focus({ preventScroll: true }),
+    openSection(id, anchor) {
+      if (!api.isOpen()) api.open();
+      if (search.value || modifiedOnly) clearSearch();
+      show(id);
+      if (!anchor) return;
+      requestAnimationFrame(() => {
+        const target = main.querySelector<HTMLElement>(anchor);
+        if (!target) return;
+        const top = body.scrollTop + target.getBoundingClientRect().top - body.getBoundingClientRect().top - 12;
+        body.scrollTo({ top: Math.max(0, top), behavior: uiReducedMotion() ? 'auto' : 'smooth' });
+      });
+    },
     open() {
       if (api.isOpen()) return;
       el.dataset.open = 'true';

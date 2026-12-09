@@ -305,7 +305,7 @@ export class MarginApp {
     const palette = createCommandPalette([
       { id: 'classic', title: '老片回顾', cat: '跳转', icon: ICONS.history, keys: ['老片', 'classic'], run: () => (this.app.querySelector('.tab[data-tab=classic]') as HTMLElement)?.click() },
       { id: 'groups', title: '看关注分组', cat: '跳转', icon: ICONS.zone, keys: ['关注', '分组', 'follow', 'groups'], run: () => (this.app.querySelector('.tab[data-tab=groups]') as HTMLElement)?.click() },
-      { id: 'groups-manage', title: '管理首页分组', desc: '编辑关注分组与显示数量', cat: '操作', icon: ICONS.zone, keys: ['分组', 'groups'], run: () => this.panel.sheet.open() },
+      { id: 'groups-manage', title: '管理首页分组', desc: '编辑关注分组与显示数量', cat: '操作', icon: ICONS.zone, keys: ['分组', 'groups'], run: () => this.openGroupSettings() },
       { id: 'fav', title: '打开收藏夹', cat: '操作', icon: ICONS.fav, keys: ['收藏'], run: () => this.fav.open() },
       { id: 'foot', title: '看足迹', desc: '一年的 B 站热力图', cat: '跳转', icon: ICONS.heat, keys: ['热力图', '足迹'], run: () => this.showFoot() },
       { id: 'theme', title: '切换亮色 / 暗色', cat: '操作', icon: ICONS.moon, keys: ['主题', '夜间', 'dark', 'light'], run: () => this.toggleTheme() },
@@ -383,7 +383,7 @@ export class MarginApp {
       root: () => this.app,
       onLater: () => later.open(),
       onBlock: (v) => { void this.blockUp(v); },
-      onSettings: () => this.panel.sheet.open(),
+      onSettings: () => this.openGroupSettings(),
     });
     const groupsTab = this.tab === 'groups';
     this.grid.hidden = groupsTab;
@@ -534,6 +534,11 @@ export class MarginApp {
 
     if (this.tab === 'groups') void this.groups.load();
     else this.load();
+  }
+
+  /** 打开设置并直接定位到「首页 → 首页分组」。 */
+  private openGroupSettings(): void {
+    this.panel.sheet.openSection('home', '#stg-home-groups');
   }
 
   private async toggleTheme(): Promise<void> {

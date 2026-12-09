@@ -176,6 +176,7 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
       throw error;
     }),
   });
+
   const groupSizeS = segmented<string>(HOME_GROUP_SIZES.map((size) => [String(size), `${size} 个`] as [string, string]), String(s0.homeGroupSize), (v) => save({ homeGroupSize: Number(v) as Settings['homeGroupSize'] }));
   const groupUngroupedT = toggle(s0.homeGroupUngrouped, '未分组单独成区', (v) => save({ homeGroupUngrouped: v }));
   const classicSources = pillToggles<ClassicSource>([['follow', '关注的 UP'], ['like', '点赞过'], ['coin', '投币过'], ['fav', '收藏夹']], s0.classicSources, next => {
@@ -771,6 +772,9 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
       block('播放速度', '视频壁纸的播放速率（切页或视频全屏时自动暂停省电）', wpRate),
       block('多壁纸轮播', '在已加入轮播的动态壁纸间自动切换', wpRotate)));
 
+  const groupsBlock = block('首页分组', '每个分组在首页显示成一行卡片；先新建分组，再把关注的 UP 放进去', editor.el);
+  groupsBlock.id = 'stg-home-groups';
+
   sheet.section('home', '首页', '首页显示什么、怎么排。',
     row('搜索框', '关掉后用顶栏的小搜索框', searchT),
     row('日期栏', '推荐上方的日期和「For You」', dateT),
@@ -781,7 +785,7 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
       block('天气城市', '选中候选固定城市；点击「自动」恢复 IP 定位', cityBox),
       block('卡片信息', '选择首页视频卡片显示的信息和播放按钮', cardBits)),
     block('每行视频', '自动按窗口宽度排 6–8 个；也可以固定 4 / 5 / 6 个，卡片更大', cols),
-    block('首页分组', '每个分组在首页显示成一行卡片；先新建分组，再把关注的 UP 放进去', editor.el),
+    groupsBlock,
     block('每组卡片数', '首页每个分组默认显示几张卡片', groupSizeS),
     row('未分组单独成区', '没有归入任何分组的关注 UP 是否单独显示', groupUngroupedT),
     block('首页默认分区', '下次打开首页时显示', homeDefaultTab),
