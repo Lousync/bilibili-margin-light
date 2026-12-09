@@ -92,6 +92,20 @@ npm run build
 - 设置 UI 是原生 TS + Shadow DOM，不是 React/Vue；控件在 `src/content/ui/controls.ts`。
 - 新设置默认值要补 `tests/unit/settings.test.ts` 的四类断言：默认值、保存回读、非法值回落、`sanitizeSettings`。
 
+### 5. 首页手动分组
+
+- 设置字段：`Settings.homeGroups`（`{ id, name, mids: string[] }[]`）、`homeGroupSize`（4/6/8/12）、`homeGroupUngrouped`（未分组是否单独成区）。
+- 数据层：`src/content/api/follow-groups.ts`
+  - `followedUps()` 拉当前账号关注列表（最多 10 页 / 500 位，慢启动限流）。
+  - `groupFeed()` 只拉分组用到的 UP 的最近 5 条投稿，按发布时间聚合；每组最多返回 `size × 3` 条。
+  - 没有任何有效分组时回退成「全部关注」；未归组的 UP 可单独成「未分组」区。
+  - 只读关注和空间投稿，不调用任何账号写接口；内存缓存 10 分钟，最多 120 位 UP。
+- UI：
+  - `src/content/ui/group-editor.ts`：设置页里的分组增删改、UP 搜索多选。
+  - `src/content/ui/groups.ts`：首页「分组」tab 的多行卡片区块，支持展开/收起。
+  - `src/content/ui/app.ts`：`groups` tab 的挂载、切换、刷新。
+- 数据模型和聚合函数的单测在 `tests/unit/follow-groups.test.ts`。
+
 ## 风险与边界
 
 - **选择器是主要维护成本**：B 站改版会先坏 `native-filter.ts` 的 `RULES`、`global.css` 的 `col_*`、原生卡片文本解析；自家 `article.card` 结构风险较低。
