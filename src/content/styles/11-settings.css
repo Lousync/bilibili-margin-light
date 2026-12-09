@@ -177,3 +177,24 @@
   .hf-summary { width: 100%; }
   .hf-acts { width: 100%; justify-content: flex-end; }
 }
+
+/* AI 推荐：服务、模型、API key 与数据来源 */
+.ai-settings { display: flex; flex-direction: column; min-width: 0; }
+.ai-model-in { flex: 1 1 240px; min-width: 0; max-width: 320px; }
+.ai-key .row-label small { max-width: 52ch; }
+.ai-key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.ai-key-in { flex: 1 1 240px; min-width: 0; font-family: var(--mono); letter-spacing: .04em; }
+.ai-key-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.ai-key-state { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 2px 8px; border-radius: 999px; background: var(--chip); color: var(--muted); font: 500 11px/1.6 var(--sans); }
+.ai-key-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+.ai-key-state[data-saved] { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.ai-key-state[data-saved]::before { background: var(--accent); }
+.ai-key-status { flex: 1 1 200px; min-width: 0; margin: 0; color: var(--muted); font: 12px/1.5 var(--sans); overflow-wrap: anywhere; }
+.ai-key-status[data-tone="ok"] { color: var(--accent-text); }
+.ai-key-status[data-tone="error"] { color: #c94f4f; }
+.ai-note { margin: 8px 0 0; }
+.ai-settings .ghost[disabled] { opacity: .5; cursor: default; }
+@media (max-width: 760px) {
+  .ai-model-in { max-width: none; }
+  .ai-key-in { flex-basis: 100%; }
+}

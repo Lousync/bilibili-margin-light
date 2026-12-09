@@ -130,7 +130,7 @@ export function createSettingsPage(opts: { title: string; eyebrow: string; onOpe
     const btn = h('button', {
       type: 'button', id: `stg-tab-${id}`, role: 'tab', 'aria-controls': `stg-${id}`,
       'aria-selected': 'false', tabindex: -1,
-    }, icon(({ overview: ICONS.gear, appearance: ICONS.palette, home: ICONS.zone, bar: ICONS.search, playback: ICONS.live, filter: ICONS.block, privacy: ICONS.user, lab: ICONS.command } as Record<string, string>)[id] || ICONS.gear), h('span', {}, title)) as HTMLButtonElement;
+    }, icon(({ overview: ICONS.gear, appearance: ICONS.palette, home: ICONS.zone, bar: ICONS.search, playback: ICONS.live, filter: ICONS.block, privacy: ICONS.user, ai: ICONS.star, lab: ICONS.command } as Record<string, string>)[id] || ICONS.gear), h('span', {}, title)) as HTMLButtonElement;
     btn.onclick = () => show(id);
     nav.append(btn);
     main.append(sec);

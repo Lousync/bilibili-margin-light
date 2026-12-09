@@ -19,6 +19,7 @@ import { releaseHistory } from './release-history';
 import { createCityPicker } from './city-picker';
 import { createFavPicker } from './fav-picker';
 import { createGroupEditor } from './group-editor';
+import { createAiSettings } from './ai-settings';
 import { forgetSearch } from '../api/search-history';
 import { checkRelease, newerRelease, ReleaseRateLimited } from '../../shared/releases';
 
@@ -168,9 +169,9 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
   void loadLoc().then(paintCity, () => say('天气位置读取失败，请重试'));
   const cityBox = cityPicker.el;
   const cols = segmented<string>([['0', '自动'], ['4', '4 个'], ['5', '5 个'], ['6', '6 个']], String(s0.cols), (v) => save({ cols: Number(v) as 0 | 4 | 5 | 6 }));
-  const homeDefaultTab = segmented<'groups' | 'fav' | 'classic'>(
-    [['groups', '分组'], ['fav', '收藏夹'], ['classic', '老片回顾']],
-    s0.homeDefaultTab === 'classic' ? 'classic' : s0.homeDefaultTab === 'fav' ? 'fav' : 'groups',
+  const homeDefaultTab = segmented<'groups' | 'fav' | 'ai' | 'classic'>(
+    [['groups', '分组'], ['fav', '收藏夹'], ['ai', 'AI'], ['classic', '老片回顾']],
+    s0.homeDefaultTab === 'classic' ? 'classic' : s0.homeDefaultTab === 'fav' ? 'fav' : s0.homeDefaultTab === 'ai' ? 'ai' : 'groups',
     (v) => save({ homeDefaultTab: v }),
   );
   // 首页手动分组：编辑器内部自己保存 homeGroups；失败的提示仍走设置页的 toast
@@ -653,6 +654,10 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
   appOff.onclick = async () => { stopPoll(); await appRevoke(); say('已取消授权，本机的授权凭证已删除'); await paintApp(); };
   paintApp();
 
+  /* ---------- AI 推荐（OpenCode）：服务、模型、API key 与数据范围 ---------- */
+  const ai = createAiSettings({ get, save });
+  const aiRow = (id: string) => ai.el.querySelector<HTMLElement>(`[data-ai="${id}"]`)!;
+
   /**
    * 抽屉（v0.47.4，用户：非必要的设置收进抽屉）：标题行 + 当前值摘要 + 箭头，点开后高度用 grid 0fr→1fr 过渡，
    * 不读布局；收起时内容 inert，不进 Tab 顺序。参考 21st「Accordion」(coss.com) 与「Disclosure」(hero_ui) 的结构与键盘行为，原生重写。
@@ -862,6 +867,8 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
         h('small', {}, '设置和足迹导出成 JSON 文件；不含自定义背景图片')),
       h('div', { class: 'data-acts' }, exportBtn, importBtn), json));
 
+  sheet.section('ai', 'AI 推荐', 'OpenCode 模型、数据范围和 API key。', ai.el);
+
   sheet.section('lab', '实验功能', '可能随版本调整的功能，默认关闭。',
     row('App 推荐流', '首页「推荐」改用手机 App 的推荐；关掉就是网页版原来的推荐', appT),
     drawer('App 授权', () => (authed ? '已授权' : '未授权'),
@@ -922,6 +929,9 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
     [kw, { filters: 'keywords' }], [ups, { filters: 'ups' }], [views, { filters: 'minViews' }], [dur, { filters: 'minDuration' }],
     [adsT, 'hideAds'], [sponsorT, 'sponsorSkip'], [externalT, 'privacyExternal'], [updateInterval, 'updateInterval'],
     [historyT, 'searchHistory'], [appT, 'appFeed'], [rankT, 'rerank'],
+    [aiRow('provider'), 'aiProvider'], [aiRow('model'), 'aiModel'],
+    [aiRow('history'), 'aiUseHistory'], [aiRow('favorites'), 'aiUseFavorites'], [aiRow('following'), 'aiUseFollowing'],
+    [aiRow('consent'), 'aiConsent'],
   ];
   const reset = async (keys: Preference[], button: HTMLButtonElement, section = false) => {
     try {
@@ -1019,7 +1029,8 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
       msgT.setAttribute('aria-checked', String(s.msgRemind));
       adsT.setAttribute('aria-checked', String(s.hideAds));
       cols.set(String(s.cols));
-      homeDefaultTab.set(s.homeDefaultTab === 'classic' ? 'classic' : s.homeDefaultTab === 'fav' ? 'fav' : 'groups');
+      homeDefaultTab.set(s.homeDefaultTab === 'classic' ? 'classic' : s.homeDefaultTab === 'fav' ? 'fav' : s.homeDefaultTab === 'ai' ? 'ai' : 'groups');
+      ai.sync(s);
       classicSources.set(s.classicSources);
       homeWidth.set(s.homeWidth);
       fontS.set(s.titleFont);
