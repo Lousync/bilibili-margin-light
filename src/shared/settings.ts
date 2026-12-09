@@ -11,6 +11,14 @@ export function normalizeClassicSources(value: unknown): ClassicSource[] {
   return active.length ? active : [...CLASSIC_SOURCES];
 }
 
+export type AiProvider = 'opencode-go' | 'opencode-zen';
+export const AI_PROVIDERS: readonly AiProvider[] = ['opencode-go', 'opencode-zen'];
+export const AI_DEFAULT_MODEL = 'deepseek-v4.1-flash';
+export function normalizeAiModel(value: unknown): string {
+  const model = typeof value === 'string' ? value.trim().slice(0, 80) : '';
+  return /^[A-Za-z0-9._:/-]{1,80}$/.test(model) ? model : AI_DEFAULT_MODEL;
+}
+
 /** 首页手动分组：一组关注 UP 的合集，每组在首页显示成一行卡片 */
 export interface HomeGroup { id: string; name: string; mids: string[] }
 export const HOME_GROUP_SIZES = [4, 6, 8, 12] as const;
@@ -166,7 +174,7 @@ export interface Settings {
   /** 首页每行几个视频：0 = 按窗口宽度自动，4 / 5 = 固定 */
   cols: 0 | 4 | 5 | 6;
   /** 首页默认分区；rcmd / popular / following 是旧值，读取时统一归一为 groups */
-  homeDefaultTab: 'rcmd' | 'popular' | 'following' | 'groups' | 'fav' | 'classic';
+  homeDefaultTab: 'rcmd' | 'popular' | 'following' | 'groups' | 'fav' | 'ai' | 'classic';
   classicSources: ClassicSource[];
   /** 首页手动分组；空数组时首页回退成全部关注 */
   homeGroups: HomeGroup[];
@@ -176,6 +184,18 @@ export interface Settings {
   homeGroupUngrouped: boolean;
   /** 首页「收藏夹」标签要显示的收藏夹 id；空 = 还没选择 */
   homeFavFolders: string[];
+  /** AI 推荐使用的 OpenAI 兼容端点：OpenCode Go / Zen */
+  aiProvider: AiProvider;
+  /** 模型名，例如 deepseek-v4.1-flash */
+  aiModel: string;
+  /** 允许把观看历史摘要发给 AI 服务 */
+  aiUseHistory: boolean;
+  /** 允许把收藏夹摘要发给 AI 服务 */
+  aiUseFavorites: boolean;
+  /** 允许把关注动态摘要发给 AI 服务 */
+  aiUseFollowing: boolean;
+  /** 首次使用前明确同意把以上摘要发送到 AI 服务 */
+  aiConsent: boolean;
   homeWidth: 'current' | 'compact' | 'fluid';
   /** 点击当前分类标签刷新列表 */
   tabRefresh: boolean;
@@ -312,6 +332,12 @@ export const DEFAULTS: Settings = {
   homeGroupSize: 8,
   homeGroupUngrouped: true,
   homeFavFolders: [],
+  aiProvider: 'opencode-go',
+  aiModel: AI_DEFAULT_MODEL,
+  aiUseHistory: true,
+  aiUseFavorites: true,
+  aiUseFollowing: true,
+  aiConsent: false,
   homeWidth: 'current',
   tabRefresh: false,
   batchNav: false,
@@ -418,12 +444,18 @@ function merge(raw: (Partial<Settings> & { autoUpdate?: unknown; palette?: unkno
     dynamicSize: r.dynamicSize === 14 || r.dynamicSize === 18 || r.dynamicSize === 20 ? r.dynamicSize : 16,
     feedAutoRefresh: r.feedAutoRefresh === true,
     zoom: r.zoom === 110 || r.zoom === 120 ? r.zoom : 100,
-    homeDefaultTab: r.homeDefaultTab === 'classic' ? 'classic' : r.homeDefaultTab === 'fav' ? 'fav' : 'groups',
+    homeDefaultTab: r.homeDefaultTab === 'classic' ? 'classic' : r.homeDefaultTab === 'fav' ? 'fav' : r.homeDefaultTab === 'ai' ? 'ai' : 'groups',
     classicSources: normalizeClassicSources(r.classicSources),
     homeGroups: normalizeHomeGroups(r.homeGroups),
     homeGroupSize: normalizeHomeGroupSize(r.homeGroupSize),
     homeGroupUngrouped: r.homeGroupUngrouped !== false,
     homeFavFolders: normalizeHomeFavFolders(r.homeFavFolders),
+    aiProvider: r.aiProvider === 'opencode-zen' ? 'opencode-zen' : 'opencode-go',
+    aiModel: normalizeAiModel(r.aiModel),
+    aiUseHistory: r.aiUseHistory !== false,
+    aiUseFavorites: r.aiUseFavorites !== false,
+    aiUseFollowing: r.aiUseFollowing !== false,
+    aiConsent: r.aiConsent === true,
     homeWidth: r.homeWidth === 'compact' || r.homeWidth === 'fluid' ? r.homeWidth : 'current',
     tabRefresh: r.tabRefresh === true,
     batchNav: r.batchNav === true,
@@ -556,12 +588,18 @@ export function sanitizeSettings(raw: unknown): Settings | null {
   if (r.zoom === 100 || r.zoom === 110 || r.zoom === 120) out.zoom = r.zoom;
   if (r.titleFont === 'serif' || r.titleFont === 'sans') out.titleFont = r.titleFont;
   if (r.cols === 0 || r.cols === 4 || r.cols === 5 || r.cols === 6) out.cols = r.cols;
-  out.homeDefaultTab = r.homeDefaultTab === 'classic' ? 'classic' : r.homeDefaultTab === 'fav' ? 'fav' : 'groups';
+  out.homeDefaultTab = r.homeDefaultTab === 'classic' ? 'classic' : r.homeDefaultTab === 'fav' ? 'fav' : r.homeDefaultTab === 'ai' ? 'ai' : 'groups';
   out.classicSources = normalizeClassicSources(r.classicSources);
   out.homeGroups = normalizeHomeGroups(r.homeGroups);
   out.homeGroupSize = normalizeHomeGroupSize(r.homeGroupSize);
   out.homeGroupUngrouped = r.homeGroupUngrouped !== false;
   out.homeFavFolders = normalizeHomeFavFolders(r.homeFavFolders);
+  out.aiProvider = r.aiProvider === 'opencode-zen' ? 'opencode-zen' : 'opencode-go';
+  out.aiModel = normalizeAiModel(r.aiModel);
+  out.aiUseHistory = r.aiUseHistory !== false;
+  out.aiUseFavorites = r.aiUseFavorites !== false;
+  out.aiUseFollowing = r.aiUseFollowing !== false;
+  out.aiConsent = r.aiConsent === true;
   if (r.homeWidth === 'current' || r.homeWidth === 'compact' || r.homeWidth === 'fluid') out.homeWidth = r.homeWidth;
   if (typeof r.playerCorners === 'boolean') out.playerCorners = r.playerCorners;
   if (typeof r.rtxCompat === 'boolean') out.rtxCompat = r.rtxCompat;

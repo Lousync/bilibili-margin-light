@@ -16,6 +16,7 @@ import { isReleaseUrl } from '../shared/update-reminder';
 import { handleWeatherLocation } from './weather-location';
 import type { WeatherLocationMessage } from '../shared/weather-location';
 import { onSettingsChange, writeSettings, type SettingsWrite } from '../shared/settings';
+import { handleAi, type AiMessage } from './ai';
 
 let queue: Promise<unknown> = Promise.resolve();
 const serial = <T>(fn: () => Promise<T>): Promise<T> => { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; };
@@ -97,11 +98,15 @@ async function handleApp(m: AppMessage): Promise<unknown> {
 
 type OpenVideoTabMessage = { margin: 'open-video-tab'; bvid: string };
 
-chrome.runtime.onMessage.addListener((m: FpMessage | AppMessage | HistoryMessage | WeatherLocationMessage | OpenVideoTabMessage | SettingsWrite | { margin: 'claim-update-reminder' } | { margin: 'open-release-check' } | { margin: 'open-release-page'; url?: unknown } | { margin: 'open-wallpaper-manager' }, sender, reply) => {
-  if (!m || !['app', 'fp', 'privacy', 'weather-location', 'settings', 'claim-update-reminder', 'open-video-tab', 'open-release-check', 'open-release-page', 'open-wallpaper-manager'].includes(m.margin)) return;
+chrome.runtime.onMessage.addListener((m: FpMessage | AppMessage | HistoryMessage | WeatherLocationMessage | OpenVideoTabMessage | SettingsWrite | AiMessage | { margin: 'claim-update-reminder' } | { margin: 'open-release-check' } | { margin: 'open-release-page'; url?: unknown } | { margin: 'open-wallpaper-manager' }, sender, reply) => {
+  if (!m || !['app', 'fp', 'privacy', 'weather-location', 'settings', 'ai', 'claim-update-reminder', 'open-video-tab', 'open-release-check', 'open-release-page', 'open-wallpaper-manager'].includes(m.margin)) return;
   if (!trustedSender(sender, chrome.runtime.id)) { reply({ ok: false, error: '消息来源无效' }); return; }
   if (m.margin === 'settings') {
     writeSettings(m).then(settings => reply({ settings }), () => reply({ ok: false }));
+    return true;
+  }
+  if (m.margin === 'ai') {
+    handleAi(m).then(reply, (error) => reply({ ok: false, error: String(error) }));
     return true;
   }
   if (m.margin === 'claim-update-reminder') { serial(claimReminder).then(reply, () => reply(null)); return true; }

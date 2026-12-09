@@ -143,7 +143,7 @@ describe('settings 迁移（merge / loadSettings）', () => {
       expect((await loadSettings()).homeDefaultTab).toBe('groups');
       expect(sanitizeSettings({ homeDefaultTab })?.homeDefaultTab).toBe('groups');
     }
-    for (const homeDefaultTab of ['classic', 'fav'] as const) {
+    for (const homeDefaultTab of ['classic', 'fav', 'ai'] as const) {
       store.set('margin:settings', { homeDefaultTab });
       expect((await loadSettings()).homeDefaultTab).toBe(homeDefaultTab);
       expect(sanitizeSettings({ homeDefaultTab })?.homeDefaultTab).toBe(homeDefaultTab);
@@ -159,6 +159,21 @@ describe('settings 迁移（merge / loadSettings）', () => {
     expect((await loadSettings()).homeFavFolders).toEqual(['3393920953', '4111206553']);
     expect(sanitizeSettings({ homeFavFolders: ['1', '2', '1'] })?.homeFavFolders).toEqual(['1', '2']);
     expect(sanitizeSettings({ homeFavFolders: 'bad' })?.homeFavFolders).toEqual([]);
+  });
+
+  it('AI 配置默认值和非法值清洗', async () => {
+    expect(DEFAULTS).toMatchObject({
+      aiProvider: 'opencode-go', aiModel: 'deepseek-v4.1-flash',
+      aiUseHistory: true, aiUseFavorites: true, aiUseFollowing: true, aiConsent: false,
+    });
+    await saveSettings({ aiProvider: 'opencode-zen', aiModel: 'glm-5.3-flash', aiConsent: true, aiUseHistory: false });
+    expect(await loadSettings()).toMatchObject({
+      aiProvider: 'opencode-zen', aiModel: 'glm-5.3-flash', aiConsent: true, aiUseHistory: false,
+    });
+    expect(sanitizeSettings({ aiProvider: 'unknown', aiModel: '<script>' }))
+      .toMatchObject({ aiProvider: 'opencode-go', aiModel: 'deepseek-v4.1-flash' });
+    expect(sanitizeSettings({ aiUseHistory: 'false', aiConsent: 'true' }))
+      .toMatchObject({ aiUseHistory: true, aiConsent: false });
   });
 
   it('首页手动分组保存、去重和非法值清洗', async () => {
