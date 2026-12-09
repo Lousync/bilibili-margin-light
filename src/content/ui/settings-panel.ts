@@ -17,6 +17,7 @@ import { appPoll, appQr, appRemember, appRevoke, appState } from '../api/appfeed
 import { clearLoc, loadLoc, savedLoc, setLoc as setLocWithName } from '../api/weather';
 import { releaseHistory } from './release-history';
 import { createCityPicker } from './city-picker';
+import { createFavPicker } from './fav-picker';
 import { createGroupEditor } from './group-editor';
 import { forgetSearch } from '../api/search-history';
 import { checkRelease, newerRelease, ReleaseRateLimited } from '../../shared/releases';
@@ -167,7 +168,11 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
   void loadLoc().then(paintCity, () => say('天气位置读取失败，请重试'));
   const cityBox = cityPicker.el;
   const cols = segmented<string>([['0', '自动'], ['4', '4 个'], ['5', '5 个'], ['6', '6 个']], String(s0.cols), (v) => save({ cols: Number(v) as 0 | 4 | 5 | 6 }));
-  const homeDefaultTab = segmented<Settings['homeDefaultTab']>([['groups', '分组'], ['classic', '老片回顾']], s0.homeDefaultTab === 'classic' ? 'classic' : 'groups', (v) => save({ homeDefaultTab: v }));
+  const homeDefaultTab = segmented<'groups' | 'fav' | 'classic'>(
+    [['groups', '分组'], ['fav', '收藏夹'], ['classic', '老片回顾']],
+    s0.homeDefaultTab === 'classic' ? 'classic' : s0.homeDefaultTab === 'fav' ? 'fav' : 'groups',
+    (v) => save({ homeDefaultTab: v }),
+  );
   // 首页手动分组：编辑器内部自己保存 homeGroups；失败的提示仍走设置页的 toast
   const editor = createGroupEditor({
     get,
@@ -176,6 +181,10 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
       throw error;
     }),
   });
+  // 首页收藏夹：勾选后立即保存 homeFavFolders，首页只读取收藏夹元数据
+  const favPicker = createFavPicker({ get, save });
+  const favBlock = block('首页收藏夹', '选择哪些收藏夹显示在首页「收藏夹」标签', favPicker.el);
+  favBlock.id = 'stg-home-faves';
 
   const groupSizeS = segmented<string>(HOME_GROUP_SIZES.map((size) => [String(size), `${size} 个`] as [string, string]), String(s0.homeGroupSize), (v) => save({ homeGroupSize: Number(v) as Settings['homeGroupSize'] }));
   const groupUngroupedT = toggle(s0.homeGroupUngrouped, '未分组单独成区', (v) => save({ homeGroupUngrouped: v }));
@@ -786,7 +795,8 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
       block('卡片信息', '选择首页视频卡片显示的信息和播放按钮', cardBits)),
     block('每行视频', '自动按窗口宽度排 6–8 个；也可以固定 4 / 5 / 6 个，卡片更大', cols),
     groupsBlock,
-    block('每组卡片数', '首页每个分组默认显示几张卡片', groupSizeS),
+    favBlock,
+    block('每组卡片数', '首页分组/收藏夹每个区块默认显示几张卡片', groupSizeS),
     row('未分组单独成区', '没有归入任何分组的关注 UP 是否单独显示', groupUngroupedT),
     block('首页默认分区', '下次打开首页时显示', homeDefaultTab),
     block('老片回顾来源', '随机回顾里包含的视频来源，至少保留一项', classicSources),
@@ -900,7 +910,7 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
     [searchT, { homeHide: ['search'] }], [dateT, { homeHide: ['date'] }], [refreshT, { homeHide: ['refresh'] }],
     [foot, 'footprint'], [wxT, 'weather'], [cardBits, { homeHide: CARD_BITS.map(([bit]) => bit) }],
     [cols, 'cols'], [homeDefaultTab, 'homeDefaultTab'], [classicSources, 'classicSources'], [homeWidth, 'homeWidth'],
-    [editor.el, 'homeGroups'], [groupSizeS, 'homeGroupSize'], [groupUngroupedT, 'homeGroupUngrouped'],
+    [editor.el, 'homeGroups'], [favPicker.el, 'homeFavFolders'], [groupSizeS, 'homeGroupSize'], [groupUngroupedT, 'homeGroupUngrouped'],
     [orderBox, 'homeOrder'], [batchNavT, 'batchNav'], [batchAutoSizeT, 'batchAutoSize'], [batchSizeIn, 'batchSize'],
     [batchPrefetchT, 'batchPrefetch'], [batchRefreshT, 'batchRefresh'], [tabRefreshT, 'tabRefresh'],
     [searchStyle, 'searchStyle'], [palSpeedIn, 'paletteSpeed'], [cmdKT, 'cmdK'],
@@ -987,6 +997,7 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
       order = normalizeHomeOrder(s.homeOrder);
       paintOrder();
       editor.sync(s);
+      favPicker.sync(s);
       groupSizeS.set(String(s.homeGroupSize));
       groupUngroupedT.setAttribute('aria-checked', String(s.homeGroupUngrouped));
       favD.setAttribute('aria-checked', String(s.favDirect));
@@ -1008,7 +1019,7 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
       msgT.setAttribute('aria-checked', String(s.msgRemind));
       adsT.setAttribute('aria-checked', String(s.hideAds));
       cols.set(String(s.cols));
-      homeDefaultTab.set(s.homeDefaultTab === 'classic' ? 'classic' : 'groups');
+      homeDefaultTab.set(s.homeDefaultTab === 'classic' ? 'classic' : s.homeDefaultTab === 'fav' ? 'fav' : 'groups');
       classicSources.set(s.classicSources);
       homeWidth.set(s.homeWidth);
       fontS.set(s.titleFont);
