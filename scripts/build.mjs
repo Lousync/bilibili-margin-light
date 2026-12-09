@@ -57,6 +57,7 @@ const entries = [
   { name: 'popup', entry: 'src/popup/popup.ts' },
   { name: 'background', entry: 'src/background/sw.ts' },
   { name: 'autoplayExt', entry: 'src/content/autoplay-ext.ts' },
+  { name: 'danmakuDefault', entry: 'src/content/danmaku-default.ts' },
   { name: 'wallpaperStage', entry: 'src/wallpaper/stage.ts' },
   { name: 'wallpaperAudio', entry: 'src/wallpaper/audio-owner.ts' },
   { name: 'wallpaperManager', entry: 'src/wallpaper/manager.ts' },

@@ -277,7 +277,8 @@ html.margin-watch .video-page-card-small .upname a > svg { flex-shrink: 0; }
 html.margin-watch .video-page-card-small .upname svg, html.margin-watch .video-page-card-small .upname-icon,
 html.margin-watch .video-page-card-small .playinfo svg { color: var(--m-muted) !important; fill: currentColor !important; opacity: 1 !important; }
 html.margin-watch .video-page-card-small .playinfo { font-family: var(--m-mono); }
-html.margin-watch .next-play { border-bottom: 1px solid var(--m-line); padding-bottom: 10px; margin-bottom: 16px; }
+/* 「接下来播放」整块隐藏（标题、自动连播开关、第一张推荐卡）；只留下方相关推荐 */
+html.margin-watch .next-play { display: none !important; }
 html.margin-watch .rec-footer {
   height: 38px !important; line-height: 38px !important; border-radius: 999px !important; background: var(--m-surface) !important;
   border: 1px solid var(--m-line); color: var(--m-muted) !important; margin-top: 8px;

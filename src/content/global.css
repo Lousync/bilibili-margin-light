@@ -1,3 +1,9 @@
+/* 播放页默认关闭弹幕：主世界脚本（danmaku-default.ts）在 document_start 挂上标记，
+   关掉弹幕后移除；30 秒等不到播放器也会移除，避免永久隐藏弹幕层。 */
+html.margin-dm-boot .bpx-player-dm-wrap,
+html.margin-dm-boot .bpx-player-row-dm-wrap,
+html.margin-dm-boot .bili-danmaku-x-container { display: none !important; }
+
 /* 全局屏蔽词/广告过滤标记：只隐藏，不删除原生节点，便于关闭后恢复 */
 html [data-margin-filtered] { display: none !important; }
 /* 搜索结果的列容器也要收起，避免过滤后留下空格。 */
