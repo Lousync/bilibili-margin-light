@@ -120,6 +120,22 @@ npm run build
 - 限制：当前只展示收藏夹里的普通视频（`type=2`）；番剧、课程、音频等资源会显示“没有可展示的普通视频”，后续可扩展 PGC 卡片。
 - 单测在 `tests/unit/home-favorites.test.ts`。
 
+### 7. AI 推荐
+
+- 设置字段：`Settings.aiProvider`（`opencode-go` / `opencode-zen`）、`aiModel`、`aiUseHistory` / `aiUseFavorites` / `aiUseFollowing`、`aiConsent`。
+- API key 不在 Settings 里：后台 `src/background/ai.ts` 管理 `margin:ai-key`，只存 `chrome.storage.local`，不进入设置导出、不回显。
+- 端点：OpenCode Go `https://opencode.ai/zen/go/v1`，Zen `https://opencode.ai/zen/v1`；manifest 已加 `https://opencode.ai/*` 主机权限和 CSP `connect-src`。
+- 数据层：
+  - `src/content/api/ai-context.ts` 只收集历史 / 收藏 / 关注的标题、作者、时长、来源摘要，不发送 Cookie 或账号凭证。
+  - `src/shared/ai.ts` 负责提示词、候选裁剪和 JSON 结果校验，只接受候选里真实存在的 bvid。
+  - `src/content/api/ai-playlists.ts` 管理本地 AI 播放列表（`margin:ai-playlists`），不写 B 站收藏夹。
+- UI：
+  - `src/content/ui/ai-settings.ts`：设置页 AI 分类，key 保存/清除/测试、模型和数据来源。
+  - `src/content/ui/ai-home.ts`：首页 AI tab，生成推荐、保存本地播放列表、打开/重命名/删除列表。
+  - `src/content/ui/app.ts`：`ai` tab 的挂载和切换。
+- 隐私：默认不同意，开启 `aiConsent` 后才发送摘要；详见 `PRIVACY.md`。
+- 单测在 `tests/unit/ai.test.ts` 和 `tests/unit/settings.test.ts`。
+
 ## 风险与边界
 
 - **选择器是主要维护成本**：B 站改版会先坏 `native-filter.ts` 的 `RULES`、`global.css` 的 `col_*`、原生卡片文本解析；自家 `article.card` 结构风险较低。
