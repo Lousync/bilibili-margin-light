@@ -1,7 +1,6 @@
 import { every } from '../sched';
 import { loadSettings, onSettingsChange, type Settings } from '../../shared/settings';
-import { account, dynamicUpdates, resetDynamicBaseline, unreadTotal } from '../api/account';
-import { onMsgRead } from '../api/msg';
+import { account } from '../api/account';
 import { h, icon, ICONS, setMarkup } from '../dom';
 import { HEADER_ICONS } from './header-icons';
 import { createExpandableTabs, type TabItem, type TabSpec } from './expandable-tabs';
@@ -28,17 +27,12 @@ export interface Header {
   /** 顶栏的玻璃外壳，不含内部滑块或普通命令按钮。 */
   glass: HTMLElement[];
   thumb: HTMLElement;
-  /** 消息提醒开关（v0.47）：关闭时不再轮询 unread / 动态更新，并清掉两个角标 */
+  /** 消息提醒开关（v0.47）：保留接口供 shell/watch/app 调用；顶栏已无消息/动态入口，不再轮询角标 */
   setMsgRemind(on: boolean): void;
 }
 
-/** B 站原版顶栏的那组入口：直播、大会员、消息、动态、历史、创作中心（消息和动态带未读角标） */
+/** B 站原版顶栏保留的入口：历史、创作中心 */
 export const SITE_LINKS: TabSpec[] = [
-  { title: '分区', icon: ICONS.zone, href: 'https://www.bilibili.com/anime/' },
-  { title: '直播', icon: ICONS.live, href: 'https://live.bilibili.com/' },
-  { title: '大会员', icon: ICONS.vip, href: 'https://account.bilibili.com/big' },
-  { title: '消息', icon: ICONS.message, href: 'https://message.bilibili.com/', id: 'msg' },
-  { title: '动态', icon: ICONS.moments, href: 'https://t.bilibili.com/', id: 'dyn', run: resetDynamicBaseline },
   { title: '历史', icon: ICONS.history, href: 'https://www.bilibili.com/history' },
   { title: '创作中心', icon: ICONS.creator, href: 'https://member.bilibili.com/platform/home' },
 ];
@@ -149,7 +143,6 @@ function commandButton(open: OpenSearch) {
 
 /** 常规页面保留搜索胶囊；搜索结果页保留站点原生输入，只挂载一个次级命令按钮。 */
 export function createHeader(o: { tabs: TabItem[]; onTheme: () => void; onSearch?: OpenSearch; commandOnly?: boolean; onSettings?: () => void; msgRemind?: () => boolean; filter?: FilterRuntime }): Header {
-  let msgOn = o.msgRemind?.() ?? true;
   const user = h('a', { class: 'user', href: 'https://passport.bilibili.com/login', target: '_blank', rel: 'noopener' }, '登录');
   const userSlot = h('div', { class: 'um-wrap' }, user);
   const upload = h('a', { class: 'upload', title: '投稿', 'aria-label': '投稿', href: 'https://member.bilibili.com/platform/upload/video/frame', target: '_blank', rel: 'noopener' }, icon(ICONS.upload), h('span', {}, '投稿'));
@@ -167,16 +160,13 @@ export function createHeader(o: { tabs: TabItem[]; onTheme: () => void; onSearch
   const tabsNav = createExpandableTabs(o.tabs.map(tab => tab === 'separator' ? tab : { ...tab, icon: HEADER_ICONS[tab.title] ?? tab.icon }));
   const course = tabsNav.buttons.find(b => b.getAttribute('aria-label') === COURSE_ENTRY.title);
   if (course) course.hidden = true;
-  // 直播 / 消息 / 动态 / 历史 / 收藏 / 稍后：停留 1.5 秒弹出悬停列表
-  let msgPop: PopHandle | null = null;
+  // 已挂载入口中配置了 POPS 的（当前只剩历史）：停留 1.5 秒弹出悬停列表
   const popHandles: PopHandle[] = [];
   for (const b of tabsNav.buttons) {
     const label = b.getAttribute('aria-label') ?? '';
     const mk = POPS[label];
     if (!mk) continue;
-    const pop = attachHoverList(b, mk({ onDyn: () => { resetDynamicBaseline(); tabsNav.badge('dyn', 0); }, msgRemind: () => msgOn }), o.filter);
-    popHandles.push(pop);
-    if (label === '消息') msgPop = pop;
+    popHandles.push(attachHoverList(b, mk({}), o.filter));
   }
   // 默认保留旧版顺序；自定义排序包含个人入口时，各项按同一序列排列。
   const applyPrefs = (st: Settings) => {
@@ -216,54 +206,10 @@ export function createHeader(o: { tabs: TabItem[]; onTheme: () => void; onSearch
   account().then((a) => {
     if (!a) return;
     userSlot.replaceWith(createUserMenu(a));
-    // 消息中心里点开消息后（v0.46）重新拉一次未读，顶栏角标立刻跟上；关闭消息提醒时完全忽略
-    let unreadT = 0;
-    let unreadGeneration = 0;
-    addEventListener('margin:unread', (e) => {
-      if (!msgOn) return;
-      clearTimeout(unreadT);
-      // 事件里带了刚取到的未读总数（下拉面板 / 消息页）：直接用，避免再发一次请求、口径或时点又对不上
-      const total = (e as CustomEvent<{ total?: number }>).detail?.total;
-      if (typeof total === 'number' && Number.isFinite(total) && total >= 0) { unreadGeneration++; tabsNav.badge('msg', total); return; }
-      unreadT = window.setTimeout(() => pollMsg(true), 80);
-    });
-    // 未读角标：页面可见时每 2 分钟问一次；切回标签页时立即刷新。
-    // 消息提醒同时管动态：关闭后消息和动态的角标都不再轮询。
-    let polled = 0;
-    const pollMsg = (force = false) => {
-      if (!msgOn || (document.hidden && !force)) return;
-      polled = Date.now();
-      const generation = ++unreadGeneration;
-      unreadTotal().then((n) => { if (msgOn && generation === unreadGeneration) tabsNav.badge('msg', n); }).catch(() => {});
-    };
-    const pollDyn = () => {
-      if (!msgOn || document.hidden) return;
-      polled = Date.now();
-      dynamicUpdates().then((n) => tabsNav.badge('dyn', n)).catch(() => {});
-    };
-    const poll = () => { pollDyn(); pollMsg(); };
-    poll();
-    every(120_000, poll);
-    // 消息在别的标签页被读掉：立刻按服务端真值对齐（隐藏页也更新，切回来不会挂着旧数字）
-    onMsgRead(() => pollMsg(true));
-    // 刚在别的标签读完消息也要更新；只合并同一次恢复触发的 focus / visibility 事件。
-    const onReturn = () => { if (Date.now() - polled > 500) poll(); };
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) onReturn(); });
-    addEventListener('focus', onReturn);
   }).catch(() => {});
 
-  const setMsgRemind = (on: boolean) => {
-    if (msgOn === on) return;
-    msgOn = on;
-    if (!on) {
-      tabsNav.badge('msg', 0);
-      tabsNav.badge('dyn', 0);
-      msgPop?.close();
-    } else if (!document.hidden) {
-      unreadTotal().then((n) => tabsNav.badge('msg', n)).catch(() => {});
-      dynamicUpdates().then((n) => tabsNav.badge('dyn', n)).catch(() => {});
-    }
-  };
+  // 顶栏已无消息/动态入口和角标；保留空实现以兼容 shell/watch/app 的调用。
+  const setMsgRemind = (_on: boolean) => {};
 
   if (!user.classList.contains('in')) user.dataset.tip = '登录 B 站';
   attachTooltips(el);
