@@ -115,6 +115,7 @@ export interface Settings {
   replyTree: boolean;
   /** 首页每行几个视频：0 = 按窗口宽度自动，4 / 5 = 固定 */
   cols: 0 | 4 | 5 | 6;
+  /** 首页默认分区；rcmd / popular 是旧值，读取时统一归一为 following */
   homeDefaultTab: 'rcmd' | 'popular' | 'following' | 'classic';
   classicSources: ClassicSource[];
   homeWidth: 'current' | 'compact' | 'fluid';
@@ -165,7 +166,7 @@ export interface Settings {
   /** 搜索框展开成命令面板的动画速度（%）：50–200，100 = 默认 */
   paletteSpeed: number;
   searchStyle: 'classic' | 'new';
-  /** 隐藏热搜：关闭搜索框热搜轮播、搜索面板热搜词与动态页右侧热搜榜 */
+  /** 热搜已移除：始终为 true；保留字段用于兼容旧配置和读取方 */
   hideHotSearch: boolean;
   /** 有 B 站播放器时自动进入宽屏（v0.47），番剧、列表等页面同样生效 */
   wide: boolean;
@@ -247,7 +248,7 @@ export const DEFAULTS: Settings = {
   speedKeys: true,
   replyTree: true,
   cols: 0,
-  homeDefaultTab: 'rcmd',
+  homeDefaultTab: 'following',
   classicSources: [...CLASSIC_SOURCES],
   homeWidth: 'current',
   tabRefresh: false,
@@ -276,7 +277,7 @@ export const DEFAULTS: Settings = {
   uiEffects: true,
   paletteSpeed: 100,
   searchStyle: 'classic',
-  hideHotSearch: false,
+  hideHotSearch: true,
   wide: false,
   playerCorners: true,
   rtxCompat: false,
@@ -355,7 +356,7 @@ function merge(raw: (Partial<Settings> & { autoUpdate?: unknown; palette?: unkno
     dynamicSize: r.dynamicSize === 14 || r.dynamicSize === 18 || r.dynamicSize === 20 ? r.dynamicSize : 16,
     feedAutoRefresh: r.feedAutoRefresh === true,
     zoom: r.zoom === 110 || r.zoom === 120 ? r.zoom : 100,
-    homeDefaultTab: r.homeDefaultTab === 'popular' || r.homeDefaultTab === 'following' || r.homeDefaultTab === 'classic' ? r.homeDefaultTab : 'rcmd',
+    homeDefaultTab: r.homeDefaultTab === 'classic' ? 'classic' : 'following',
     classicSources: normalizeClassicSources(r.classicSources),
     homeWidth: r.homeWidth === 'compact' || r.homeWidth === 'fluid' ? r.homeWidth : 'current',
     tabRefresh: r.tabRefresh === true,
@@ -373,7 +374,7 @@ function merge(raw: (Partial<Settings> & { autoUpdate?: unknown; palette?: unkno
     uiEffects: r.uiEffects !== false,
     paletteSpeed: clampPaletteSpeed(r.paletteSpeed),
     searchStyle: r.searchStyle === 'new' ? 'new' : 'classic',
-    hideHotSearch: r.hideHotSearch === true,
+    hideHotSearch: true,
     wide: r.wide === true,
     watchHeaderHide: r.watchHeaderHide === true,
     watchHdLayout: r.watchHdLayout === true,
@@ -489,7 +490,7 @@ export function sanitizeSettings(raw: unknown): Settings | null {
   if (r.zoom === 100 || r.zoom === 110 || r.zoom === 120) out.zoom = r.zoom;
   if (r.titleFont === 'serif' || r.titleFont === 'sans') out.titleFont = r.titleFont;
   if (r.cols === 0 || r.cols === 4 || r.cols === 5 || r.cols === 6) out.cols = r.cols;
-  if (r.homeDefaultTab === 'rcmd' || r.homeDefaultTab === 'popular' || r.homeDefaultTab === 'following' || r.homeDefaultTab === 'classic') out.homeDefaultTab = r.homeDefaultTab;
+  out.homeDefaultTab = r.homeDefaultTab === 'classic' ? 'classic' : 'following';
   out.classicSources = normalizeClassicSources(r.classicSources);
   if (r.homeWidth === 'current' || r.homeWidth === 'compact' || r.homeWidth === 'fluid') out.homeWidth = r.homeWidth;
   if (typeof r.playerCorners === 'boolean') out.playerCorners = r.playerCorners;
@@ -500,7 +501,7 @@ export function sanitizeSettings(raw: unknown): Settings | null {
   if (typeof r.feedFollowList === 'boolean') out.feedFollowList = r.feedFollowList;
   if (typeof r.paletteSpeed === 'number') out.paletteSpeed = clampPaletteSpeed(r.paletteSpeed);
   if (r.searchStyle === 'classic' || r.searchStyle === 'new') out.searchStyle = r.searchStyle;
-  if (typeof r.hideHotSearch === 'boolean') out.hideHotSearch = r.hideHotSearch;
+  out.hideHotSearch = true;
   if (typeof r.batchNav === 'boolean') out.batchNav = r.batchNav;
   if (typeof r.batchRefresh === 'boolean') out.batchRefresh = r.batchRefresh;
   if (typeof r.batchPrefetch === 'boolean') out.batchPrefetch = r.batchPrefetch;

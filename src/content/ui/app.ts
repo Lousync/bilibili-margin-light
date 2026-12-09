@@ -103,7 +103,7 @@ export class MarginApp {
   private themeWriter = new ThemeWriter();
 
   constructor(private settings: Settings) {
-    this.tab = settings.homeDefaultTab;
+    this.tab = settings.homeDefaultTab === 'classic' ? 'classic' : 'following';
     this.filter = new FilterRuntime(settings);
     this.host = h('div', { id: 'margin-root' });
     this.root = this.host.attachShadow({ mode: 'open' });
@@ -287,10 +287,7 @@ export class MarginApp {
     // v0.20：足迹卡片改用 21st Glass Calendar 的 CSS 玻璃，不再走 GL 折射透镜
     const later = createLaterDrawer(() => this.app, this.filter);
     const palette = createCommandPalette([
-      { id: 'refresh', title: '换一批推荐', cat: '操作', icon: ICONS.refresh, keys: ['刷新', 'refresh'], run: () => this.reload(true) },
-      { id: 'rcmd', title: '看推荐', cat: '跳转', icon: ICONS.moments, keys: ['首页'], run: () => (this.app.querySelector('.tab[data-tab=rcmd]') as HTMLElement)?.click() },
       { id: 'classic', title: '老片回顾', cat: '跳转', icon: ICONS.history, keys: ['老片', 'classic'], run: () => (this.app.querySelector('.tab[data-tab=classic]') as HTMLElement)?.click() },
-      { id: 'popular', title: '看热门', cat: '跳转', icon: ICONS.heat, keys: ['popular', '排行'], run: () => (this.app.querySelector('.tab[data-tab=popular]') as HTMLElement)?.click() },
       { id: 'following', title: '看关注的 UP 的最新投稿', cat: '跳转', icon: ICONS.user, keys: ['关注', 'follow'], run: () => (this.app.querySelector('.tab[data-tab=following]') as HTMLElement)?.click() },
       { id: 'fav', title: '打开收藏夹', cat: '操作', icon: ICONS.fav, keys: ['收藏'], run: () => this.fav.open() },
       { id: 'foot', title: '看足迹', desc: '一年的 B 站热力图', cat: '跳转', icon: ICONS.heat, keys: ['热力图', '足迹'], run: () => this.showFoot() },
@@ -324,7 +321,7 @@ export class MarginApp {
       b.dataset.tab = id;
       return b;
     };
-    tabs.append(mkTab('rcmd', '推荐'), mkTab('popular', '热门'), mkTab('following', '关注'), mkTab('classic', '老片回顾'));
+    tabs.append(mkTab('following', '关注'), mkTab('classic', '老片回顾'));
     const sourceLabels: Record<ClassicSource, string> = { follow: '关注', like: '点赞', coin: '投币', fav: '收藏' };
     const classicSources = this.classicSources = h('div', { class: 'classic-sources', role: 'group', 'aria-label': '老片回顾来源' },
       ...CLASSIC_SOURCES.map(source => h('button', {
@@ -357,7 +354,7 @@ export class MarginApp {
     const heroS = createHeroSearch(() => this.app);
     const hero = heroS.el;
     this.headEl = head.el; this.heroEl = hero;
-    const bar = h('div', { class: 'bar', 'data-tab': this.tab }, h('div', { class: 'eyebrow' }, h('span', {}, todayLabel()), h('span', { class: 'en' }, 'For You'), h('span', { class: 'no' }, issueNo())), h('div', { class: 'bar-row' }, tabs, h('div', { class: 'bar-acts' }, classicSources, rank, this.backBtn, refresh, this.batchBar)));
+    const bar = h('div', { class: 'bar', 'data-tab': this.tab }, h('div', { class: 'eyebrow' }, h('span', {}, todayLabel()), h('span', { class: 'en' }, 'For You'), h('span', { class: 'no' }, issueNo())), h('div', { class: 'bar-row' }, tabs, h('div', { class: 'bar-acts' }, classicSources)));
     this.barEl = bar;
 
     this.grid = h('section', { class: 'grid home-grid', 'aria-live': 'polite' });

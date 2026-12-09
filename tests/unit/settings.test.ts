@@ -135,6 +135,31 @@ describe('settings 迁移（merge / loadSettings）', () => {
     expect(clampPaletteSpeed(999)).toBe(200);
   });
   beforeEach(() => { store.clear(); setChromeMock(); });
+  it('首页默认关注，旧推荐/热门设置归一为关注，导入也保留经典标签', async () => {
+    expect(DEFAULTS.homeDefaultTab).toBe('following');
+    expect((await loadSettings()).homeDefaultTab).toBe('following');
+    for (const homeDefaultTab of ['rcmd', 'popular'] as const) {
+      store.set('margin:settings', { homeDefaultTab });
+      expect((await loadSettings()).homeDefaultTab).toBe('following');
+      expect(sanitizeSettings({ homeDefaultTab })?.homeDefaultTab).toBe('following');
+    }
+    store.set('margin:settings', { homeDefaultTab: 'classic' });
+    expect((await loadSettings()).homeDefaultTab).toBe('classic');
+    expect(sanitizeSettings({ homeDefaultTab: 'classic' })?.homeDefaultTab).toBe('classic');
+    expect(sanitizeSettings({ homeDefaultTab: 'unknown' })?.homeDefaultTab).toBe('following');
+    await saveSettings({ homeDefaultTab: 'rcmd' });
+    expect((await loadSettings()).homeDefaultTab).toBe('following');
+  });
+
+  it('热搜默认隐藏，旧配置和导入都不能重新打开', async () => {
+    expect(DEFAULTS.hideHotSearch).toBe(true);
+    expect((await loadSettings()).hideHotSearch).toBe(true);
+    store.set('margin:settings', { hideHotSearch: false });
+    expect((await loadSettings()).hideHotSearch).toBe(true);
+    expect(sanitizeSettings({ hideHotSearch: false })?.hideHotSearch).toBe(true);
+    expect((await saveSettings({ hideHotSearch: false })).hideHotSearch).toBe(true);
+  });
+
   it('动态菜单默认显示全部，开关可保存并兼容旧配置', async () => {
     expect((await loadSettings()).dynamicVideoOnly).toBe(false);
     expect((await saveSettings({ dynamicVideoOnly: true })).dynamicVideoOnly).toBe(true);
@@ -223,7 +248,7 @@ describe('settings 迁移（merge / loadSettings）', () => {
   it('RTX、HDR、热搜和动态设置使用默认值，合法设置可保存和导入', async () => {
     const defaults = {
       rtxCompat: false, hdrEnhance: false, hdrStrength: 'standard',
-      hideHotSearch: false, dynamicSize: 16, feedAutoRefresh: false,
+      hideHotSearch: true, dynamicSize: 16, feedAutoRefresh: false,
     };
     const valid = {
       rtxCompat: true, hdrEnhance: true, hdrStrength: 'vivid',
@@ -249,7 +274,7 @@ describe('settings 迁移（merge / loadSettings）', () => {
     };
     const defaults = {
       rtxCompat: false, hdrEnhance: false, hdrStrength: 'standard',
-      hideHotSearch: false, dynamicSize: 16, feedAutoRefresh: false,
+      hideHotSearch: true, dynamicSize: 16, feedAutoRefresh: false,
     };
     store.set('margin:settings', invalid);
     expect(await loadSettings()).toMatchObject(defaults);

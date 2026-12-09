@@ -166,7 +166,7 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
   void loadLoc().then(paintCity, () => say('天气位置读取失败，请重试'));
   const cityBox = cityPicker.el;
   const cols = segmented<string>([['0', '自动'], ['4', '4 个'], ['5', '5 个'], ['6', '6 个']], String(s0.cols), (v) => save({ cols: Number(v) as 0 | 4 | 5 | 6 }));
-  const homeDefaultTab = segmented<Settings['homeDefaultTab']>([['rcmd', '推荐'], ['popular', '热门'], ['following', '关注'], ['classic', '老片回顾']], s0.homeDefaultTab, (v) => save({ homeDefaultTab: v }));
+  const homeDefaultTab = segmented<Settings['homeDefaultTab']>([['following', '关注'], ['classic', '老片回顾']], s0.homeDefaultTab === 'classic' ? 'classic' : 'following', (v) => save({ homeDefaultTab: v }));
   const classicSources = pillToggles<ClassicSource>([['follow', '关注的 UP'], ['like', '点赞过'], ['coin', '投币过'], ['fav', '收藏夹']], s0.classicSources, next => {
     if (!next.length) { classicSources.set(get().classicSources); return; }
     void save({ classicSources: next }).catch(() => {
@@ -653,7 +653,6 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
   };
   const sub = (title: string) => h('h4', { class: 'stg-sub' }, title);
   const palSpeedRow = row('搜索框展开速度', '点击搜索框展开命令面板的动画速度（%），50–200 之间，100 为默认；只在「新版」搜索栏下生效', palSpeedIn);
-  const hideHotT = toggle(s0.hideHotSearch, '隐藏热搜', (v) => save({ hideHotSearch: v }));
   const playbackNote = h('p', { class: 'stg-warn', hidden: watch.getAttribute('aria-checked') === 'true' },
     '当前已关闭「其他页面重设计」，本组设置不会生效。',
     h('button', { type: 'button', class: 'ghost small', onclick: () => watch.click() }, '立即开启'));
@@ -780,9 +779,8 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
     row('点击分类标签刷新列表', null, tabRefreshT));
 
   sheet.section('bar', '搜索与顶栏', '顶栏搜索框、快捷键和入口。',
-    block('搜索栏样式', '旧版保留原顶栏搜索框，新版原位展开搜索面板并轮播热搜', searchStyle),
+    block('搜索栏样式', '旧版保留原顶栏搜索框，新版原位展开搜索面板', searchStyle),
     palSpeedRow,
-    row('隐藏热搜', '关闭搜索框热搜轮播、搜索面板热搜词与动态页右侧热搜榜', hideHotT),
     row('Ctrl+K 打开命令面板', '关闭后仍可按 / 打开', cmdKT),
     row('搜索页「命令」按钮', '在搜索页顶栏显示「命令 Ctrl K」按钮；隐藏后仍可用快捷键打开，也可右键该按钮快速隐藏', searchCmdBtnT),
     row('悬停指示', '指示条跟随鼠标移到的顶栏图标；关闭后跟随点击', hoverT),
@@ -886,7 +884,7 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
     [cols, 'cols'], [homeDefaultTab, 'homeDefaultTab'], [classicSources, 'classicSources'], [homeWidth, 'homeWidth'],
     [orderBox, 'homeOrder'], [batchNavT, 'batchNav'], [batchAutoSizeT, 'batchAutoSize'], [batchSizeIn, 'batchSize'],
     [batchPrefetchT, 'batchPrefetch'], [batchRefreshT, 'batchRefresh'], [tabRefreshT, 'tabRefresh'],
-    [searchStyle, 'searchStyle'], [palSpeedIn, 'paletteSpeed'], [hideHotT, 'hideHotSearch'], [cmdKT, 'cmdK'],
+    [searchStyle, 'searchStyle'], [palSpeedIn, 'paletteSpeed'], [cmdKT, 'cmdK'],
     [searchCmdBtnT, { headHide: [SEARCH_COMMAND_ENTRY] }],
     [hoverT, 'headHover'], [labelsT, 'headLabels'], [headerStaticT, 'headerStatic'], [headList, 'headHide', 'headOrder', 'courseEnabled'],
     [watchHeaderHideT, 'watchHeaderHide'], [watchHdLayoutT, 'watchHdLayout'], [watchHdWidthS, 'watchHdWidth'], [watchHdTabS, 'watchHdTab'], [cornersT, 'playerCorners'], [rtxCompatT, 'rtxCompat'], [hdrEnhanceT, 'hdrEnhance'],
@@ -947,7 +945,6 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
       effects.setAttribute('aria-checked', String(s.uiEffects));
       if (!palSpeedIn.matches(':focus')) palSpeedIn.value = String(s.paletteSpeed);
       searchStyle.set(s.searchStyle);
-      hideHotT.setAttribute('aria-checked', String(s.hideHotSearch));
       appT.setAttribute('aria-checked', String(s.appFeed));
       rankT.setAttribute('aria-checked', String(s.rerank));
       sponsorT.setAttribute('aria-checked', String(s.sponsorSkip));
@@ -989,7 +986,7 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
       msgT.setAttribute('aria-checked', String(s.msgRemind));
       adsT.setAttribute('aria-checked', String(s.hideAds));
       cols.set(String(s.cols));
-      homeDefaultTab.set(s.homeDefaultTab);
+      homeDefaultTab.set(s.homeDefaultTab === 'classic' ? 'classic' : 'following');
       classicSources.set(s.classicSources);
       homeWidth.set(s.homeWidth);
       fontS.set(s.titleFont);
