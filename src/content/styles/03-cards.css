@@ -285,3 +285,15 @@
   .group-name { font-size: 16px; }
   .group-sec + .group-sec { padding-top: 22px; }
 }
+
+/* 首页收藏夹：沿用关注分组的区块外观，只补封面与私密标记等差异 */
+.fav-head { align-items: center; }
+.fav-sec-cover {
+  flex: none; width: 28px; height: 28px; border-radius: 8px;
+  object-fit: cover; background: var(--chip); box-shadow: inset 0 0 0 1px var(--line);
+}
+.fav-private {
+  flex: none; align-self: center; padding: 1px 8px; border-radius: 999px;
+  font: 500 10px/1.6 var(--mono); letter-spacing: .04em; color: var(--muted);
+  background: var(--chip); box-shadow: inset 0 0 0 1px var(--line);
+}
