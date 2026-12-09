@@ -53,6 +53,15 @@ describe('首页分组聚合', () => {
     expect(sections.map((section) => section.id)).toEqual(['g1']);
   });
 
+  it('分组全都没有有效 UP 时回退成全部关注', () => {
+    const sections = buildSections(
+      [{ id: 'empty', name: '空组', mids: ['999'] }],
+      followings, byMid, { size: 4, includeUngrouped: false },
+    );
+    expect(sections).toHaveLength(1);
+    expect(sections[0]).toMatchObject({ id: 'all', name: '全部关注', count: 4 });
+  });
+
   it('每个分组最多返回 size × 3 条视频，供首页展开使用', () => {
     const many = Array.from({ length: 40 }, (_, index) => video(`v${index}`, '1', index));
     const sections = buildSections(

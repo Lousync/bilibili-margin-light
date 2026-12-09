@@ -220,6 +220,11 @@ export async function groupFeed(
   if (opts.includeUngrouped || !groups.length) {
     for (const up of following.list) add(up);
   }
+  // 分组存在但全是没有有效 mid 的空组时，buildSections 会回退成「全部关注」；
+  // 这里也要把关注列表拉进来，否则回退区块会是空的。
+  if (!needed.size && following.list.length) {
+    for (const up of following.list) add(up);
+  }
 
   const targets = [...needed.values()];
   const results = await mapLimit(targets, 3, (up) => latestForUp(up, opts.signal, !!opts.refresh));
