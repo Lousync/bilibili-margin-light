@@ -5,7 +5,7 @@ import type { BiliId } from '../../shared/json';
 import { noteNegative, rerank, resetRank } from '../rank';
 import { followClassics, resetClassics } from '../api/space';
 import { followedVideos } from '../api/dyn';
-import { CLASSIC_SOURCES, loadSettings, normalizeHomeOrder, saveSettings, type ClassicSource, type HomeSection, type Settings } from '../../shared/settings';
+import { CLASSIC_SOURCES, loadSettings, normalizeHomeOrder, normalizeHomeTab, saveSettings, type ClassicSource, type HomeSection, type Settings } from '../../shared/settings';
 import { BATCH_QUEUE_MAX, batchCount, batchIndexOf, batchStartOf, newContentStart, trimmedStart } from '../../shared/batch';
 import { BackgroundLayer } from '../bg/background';
 import { FilterRuntime } from '../filter-runtime';
@@ -13,6 +13,7 @@ import { targetOfVideo } from '../filter-targets';
 import { videoCard, skeleton, refreshCardFollow } from './card';
 import { createGroupFeed, type GroupFeed } from './groups';
 import { createFavoritesHome, type FavoritesHome } from './favorites-home';
+import { createTopicsHome, type TopicsHome } from './topics-home';
 import { createAiHome, type AiHome } from './ai-home';
 import { toast } from './controls';
 import { h, icon, ICONS, guardTyping, revealInContainer } from '../dom';
@@ -56,6 +57,8 @@ export class MarginApp {
   private groups!: GroupFeed;
   private favEl!: HTMLElement;
   private favHome!: FavoritesHome;
+  private topicsEl!: HTMLElement;
+  private topicsHome!: TopicsHome;
   private aiEl!: HTMLElement;
   private aiHome!: AiHome;
   private barEn?: HTMLElement;
@@ -113,9 +116,7 @@ export class MarginApp {
   private themeWriter = new ThemeWriter();
 
   constructor(private settings: Settings) {
-    this.tab = settings.homeDefaultTab === 'classic' ? 'classic'
-      : settings.homeDefaultTab === 'fav' ? 'fav'
-        : settings.homeDefaultTab === 'ai' ? 'ai' : 'groups';
+    this.tab = normalizeHomeTab(settings.homeDefaultTab);
     this.filter = new FilterRuntime(settings);
     this.host = h('div', { id: 'margin-root' });
     this.root = this.host.attachShadow({ mode: 'open' });
@@ -138,8 +139,8 @@ export class MarginApp {
       this.measureStickyBar?.();
     }
     if (this.filter.update(s)) {
-      // 分组 / 收藏夹卡片由各自模块按过滤条件重画；不要动隐藏的经典网格
-      if (this.tab !== 'groups') this.repaint();
+      // 分组 / 收藏夹 / 主题卡片由各自模块按过滤条件重画；不要动隐藏的经典网格
+      if (this.tab !== 'groups' && this.tab !== 'topics') this.repaint();
     }
     if ((prev.appFeed !== s.appFeed || prev.rerank !== s.rerank) && this.tab === 'rcmd') this.reload();
     if (prev.classicSources.join() !== s.classicSources.join()) {
@@ -156,7 +157,7 @@ export class MarginApp {
     if (prev.homeHide.join() !== s.homeHide.join()) {
       this.cardCache.clear();
       this.syncHide();
-      if (this.tab !== 'groups' && this.tab !== 'fav') this.repaint();
+      if (this.tab !== 'groups' && this.tab !== 'fav' && this.tab !== 'topics') this.repaint();
     }
     const hideChanged = prev.homeHide.join() !== s.homeHide.join();
     const groupDataChanged = groupKey(prev) !== groupKey(s);
@@ -164,6 +165,11 @@ export class MarginApp {
       this.groups.update(s);
       if (this.tab === 'groups' && groupDataChanged) void this.groups.load();
     }
+    const topicsDataChanged = topicsKey(prev) !== topicsKey(s);
+    if (topicsDataChanged || hideChanged || prev.hoverPreview !== s.hoverPreview) {
+      this.topicsHome.update(s);
+    }
+    if (this.tab === 'topics' && topicsDataChanged) void this.topicsHome.load();
     const favFoldersChanged = selectionKey(prev) !== selectionKey(s);
     if (favFoldersChanged || prev.homeGroupSize !== s.homeGroupSize || hideChanged || prev.hoverPreview !== s.hoverPreview) {
       this.favHome.update(s);
@@ -322,6 +328,8 @@ export class MarginApp {
       { id: 'classic', title: '老片回顾', cat: '跳转', icon: ICONS.history, keys: ['老片', 'classic'], run: () => (this.app.querySelector('.tab[data-tab=classic]') as HTMLElement)?.click() },
       { id: 'groups', title: '看关注分组', cat: '跳转', icon: ICONS.zone, keys: ['关注', '分组', 'follow', 'groups'], run: () => (this.app.querySelector('.tab[data-tab=groups]') as HTMLElement)?.click() },
       { id: 'groups-manage', title: '管理首页分组', desc: '编辑关注分组与显示数量', cat: '操作', icon: ICONS.zone, keys: ['分组', 'groups'], run: () => this.openGroupSettings() },
+      { id: 'topics-home', title: '看学习主题', cat: '跳转', icon: ICONS.star, keys: ['主题', '课程', '合集', '系列', 'topics'], run: () => (this.app.querySelector('.tab[data-tab=topics]') as HTMLElement)?.click() },
+      { id: 'topics-manage', title: '管理学习主题', desc: '添加课程合集、系列或单集', cat: '操作', icon: ICONS.star, keys: ['主题', '课程', '合集', 'topics'], run: () => this.openTopicSettings() },
       { id: 'fav-home', title: '看首页收藏夹', cat: '跳转', icon: ICONS.fav, keys: ['收藏夹', 'favorites'], run: () => (this.app.querySelector('.tab[data-tab=fav]') as HTMLElement)?.click() },
       { id: 'fav-home-manage', title: '管理首页收藏夹', desc: '选择首页显示哪些收藏夹', cat: '操作', icon: ICONS.fav, keys: ['收藏夹', 'favorites'], run: () => this.openFavSettings() },
       { id: 'ai-home', title: '打开 AI 推荐', cat: '跳转', icon: ICONS.star, keys: ['ai', '推荐', '人工智能'], run: () => (this.app.querySelector('.tab[data-tab=ai]') as HTMLElement)?.click() },
@@ -358,7 +366,7 @@ export class MarginApp {
       b.dataset.tab = id;
       return b;
     };
-    tabs.append(mkTab('groups', '分组'), mkTab('fav', '收藏夹'), mkTab('ai', 'AI'), mkTab('classic', '老片回顾'));
+    tabs.append(mkTab('groups', '分组'), mkTab('fav', '收藏夹'), mkTab('topics', '主题'), mkTab('ai', 'AI'), mkTab('classic', '老片回顾'));
     const sourceLabels: Record<ClassicSource, string> = { follow: '关注', like: '点赞', coin: '投币', fav: '收藏' };
     const classicSources = this.classicSources = h('div', { class: 'classic-sources', role: 'group', 'aria-label': '老片回顾来源' },
       ...CLASSIC_SOURCES.map(source => h('button', {
@@ -412,6 +420,13 @@ export class MarginApp {
       onBlock: (v) => { void this.blockUp(v); },
       onSettings: () => this.openFavSettings(),
     });
+    this.topicsEl = h('div', { hidden: '' });
+    this.topicsHome = createTopicsHome(this.topicsEl, () => this.settings, this.filter, cm, {
+      root: () => this.app,
+      onLater: () => later.open(),
+      onBlock: (v) => { void this.blockUp(v); },
+      onSettings: () => this.openTopicSettings(),
+    });
     this.aiEl = h('div', { hidden: '' });
     this.aiHome = createAiHome(this.aiEl, () => this.settings, this.filter, cm, {
       root: () => this.app,
@@ -419,12 +434,13 @@ export class MarginApp {
       onBlock: (v) => { void this.blockUp(v); },
       onSettings: () => this.openAiSettings(),
     });
-    const feedTab = this.tab === 'groups' || this.tab === 'fav' || this.tab === 'ai';
+    const feedTab = this.tab === 'groups' || this.tab === 'fav' || this.tab === 'topics' || this.tab === 'ai';
     this.grid.hidden = feedTab;
     this.status.hidden = feedTab;
     this.sentinel.hidden = feedTab;
     this.groupsEl.hidden = this.tab !== 'groups';
     this.favEl.hidden = this.tab !== 'fav';
+    this.topicsEl.hidden = this.tab !== 'topics';
     this.aiEl.hidden = this.tab !== 'ai';
     this.stopPreview = attachPreview(this.grid, () => this.settings.hoverPreview);
     attachRecommendationFeedback(this.grid, this.app, this.recommendations, () => this.tab === 'rcmd' && !this.settings.appFeed);
@@ -441,7 +457,7 @@ export class MarginApp {
       ['hero', [heroS.scrim, hero]],
       ['dash', [this.dash]],
       ['toolbar', [barMark, bar]],
-      ['feed', [this.groupsEl, this.favEl, this.aiEl, this.grid, this.status, this.sentinel]],
+      ['feed', [this.groupsEl, this.favEl, this.topicsEl, this.aiEl, this.grid, this.status, this.sentinel]],
       ['footer', [footer]],
     ]);
     this.app = h('div', { class: 'app home', 'data-glass': this.settings.glass, 'data-glass-preset': this.settings.glassPreset },
@@ -536,6 +552,7 @@ export class MarginApp {
       this.measureStickyBar = undefined;
       this.groups.destroy();
       this.favHome.destroy();
+      this.topicsHome.destroy();
       this.aiHome.destroy();
     }, { once: true });
     // 大搜索框进入顶栏前交接，避免透过透明顶栏看到两个搜索框；滚出首屏后跳过逐帧几何读取。
@@ -572,6 +589,7 @@ export class MarginApp {
 
     if (this.tab === 'groups') void this.groups.load();
     else if (this.tab === 'fav') void this.favHome.load();
+    else if (this.tab === 'topics') void this.topicsHome.load();
     else if (this.tab === 'ai') this.aiHome.activate();
     else this.load();
   }
@@ -579,6 +597,11 @@ export class MarginApp {
   /** 打开设置并直接定位到「首页 → 首页分组」。 */
   private openGroupSettings(): void {
     this.panel.sheet.openSection('home', '#stg-home-groups');
+  }
+
+  /** 打开设置并直接定位到「首页 → 主题分组」。 */
+  private openTopicSettings(): void {
+    this.panel.sheet.openSection('home', '#stg-home-topics');
   }
 
   /** 打开设置并直接定位到「首页 → 首页收藏夹」。 */
@@ -594,6 +617,7 @@ export class MarginApp {
   private barEnText(tab: Tab): string {
     if (tab === 'classic') return 'CLASSIC';
     if (tab === 'fav') return 'FAVORITES';
+    if (tab === 'topics') return 'TOPICS';
     if (tab === 'ai') return 'AI';
     return 'GROUPS';
   }
@@ -622,6 +646,7 @@ export class MarginApp {
       if (this.settings.tabRefresh) {
         if (this.tab === 'groups') void this.groups.load(true);
         else if (this.tab === 'fav') void this.favHome.load(true);
+        else if (this.tab === 'topics') void this.topicsHome.load(true);
         else if (this.tab === 'ai') { /* AI 不自动重新生成，避免意外消耗额度 */ }
         else this.reload(true);
       }
@@ -629,8 +654,8 @@ export class MarginApp {
     }
     this.stopPreview();
     // 每个 tab 记住自己的列表和滚动位置（v0.50，B 站评论建议）：切回来接着看，不回到顶部。
-    // 分组 / 收藏夹 / AI 标签各自管理自己的内容，不把经典列表的快照记到它们名下。
-    if (this.tab !== 'groups' && this.tab !== 'fav' && this.tab !== 'ai' && this.items.length) this.tabMem.set(this.tab, { s: this.snapshot()!, top: this.app.scrollTop, back: this.snap });
+    // 分组 / 收藏夹 / 主题 / AI 标签各自管理自己的内容，不把经典列表的快照记到它们名下。
+    if (this.tab !== 'groups' && this.tab !== 'fav' && this.tab !== 'topics' && this.tab !== 'ai' && this.items.length) this.tabMem.set(this.tab, { s: this.snapshot()!, top: this.app.scrollTop, back: this.snap });
     this.batchBusy = false;
     this.prefetching = null;
     this.batchRender++;
@@ -652,6 +677,7 @@ export class MarginApp {
       this.sentinel.hidden = true;
       this.groupsEl.hidden = false;
       this.favEl.hidden = true;
+      this.topicsEl.hidden = true;
       this.aiEl.hidden = true;
       if (this.backBtn) this.backBtn.hidden = true;
       if (this.barEn) this.barEn.textContent = this.barEnText(id);
@@ -670,10 +696,30 @@ export class MarginApp {
       this.sentinel.hidden = true;
       this.groupsEl.hidden = true;
       this.favEl.hidden = false;
+      this.topicsEl.hidden = true;
       this.aiEl.hidden = true;
       if (this.backBtn) this.backBtn.hidden = true;
       if (this.barEn) this.barEn.textContent = this.barEnText(id);
       void this.favHome.load();
+      return;
+    }
+
+    if (id === 'topics') {
+      // 主题由独立模块加载，包含多个合集来源和观看进度；只读
+      this.gen++;
+      clearTimeout(this.fillRetry); this.fillRetry = 0;
+      this.loading = false;
+      this.refreshBusy(false);
+      this.grid.hidden = true;
+      this.status.hidden = true;
+      this.sentinel.hidden = true;
+      this.groupsEl.hidden = true;
+      this.favEl.hidden = true;
+      this.topicsEl.hidden = false;
+      this.aiEl.hidden = true;
+      if (this.backBtn) this.backBtn.hidden = true;
+      if (this.barEn) this.barEn.textContent = this.barEnText(id);
+      void this.topicsHome.load();
       return;
     }
 
@@ -688,6 +734,7 @@ export class MarginApp {
       this.sentinel.hidden = true;
       this.groupsEl.hidden = true;
       this.favEl.hidden = true;
+      this.topicsEl.hidden = true;
       this.aiEl.hidden = false;
       if (this.backBtn) this.backBtn.hidden = true;
       if (this.barEn) this.barEn.textContent = this.barEnText(id);
@@ -697,6 +744,7 @@ export class MarginApp {
 
     this.groupsEl.hidden = true;
     this.favEl.hidden = true;
+    this.topicsEl.hidden = true;
     this.aiEl.hidden = true;
     this.grid.hidden = false;
     this.status.hidden = false;
@@ -753,6 +801,7 @@ export class MarginApp {
   private reload(keep = false, top = 0): void {
     if (this.tab === 'groups') { void this.groups.load(true); return; }
     if (this.tab === 'fav') { void this.favHome.load(true); return; }
+    if (this.tab === 'topics') { void this.topicsHome.load(true); return; }
     if (this.tab === 'ai') { this.aiHome.activate(); return; }
     if (this.batchOn()) { if (keep) void this.appendBatch(); else this.resetBatch(); return; }
     if (keep && this.refreshBtn?.getAttribute('aria-busy') === 'true') return;
@@ -887,7 +936,7 @@ export class MarginApp {
 
   /** 过滤条件变化后，用已加载的数据重画网格 */
   private repaint(top?: number): void {
-    if (this.tab === 'groups' || this.tab === 'fav' || this.tab === 'ai') return;
+    if (this.tab === 'groups' || this.tab === 'fav' || this.tab === 'topics' || this.tab === 'ai') return;
     if (this.batchOn()) { this.renderWindow(top); return; }
     const gen = this.gen;
     void this.filter.prepare(this.items.map((v) => v.bvid)).then(() => {
@@ -923,7 +972,7 @@ export class MarginApp {
   /** IntersectionObserver 只在「进入 / 离开」时触发：加载完哨兵还停在可视范围里、或被过滤掉一整批时不会再响，
    *  所以加载结束和滚动停下后都按滚动容器的剩余高度再查一次（用户反馈：滚到底有概率不再刷新） */
   private fillIfShort(): void {
-    if (this.tab === 'groups' || this.tab === 'fav' || this.tab === 'ai') return;
+    if (this.tab === 'groups' || this.tab === 'fav' || this.tab === 'topics' || this.tab === 'ai') return;
     if (!this.feedActive() || this.fillRetry || this.batchOn() || this.done || this.loading || !this.sentinel.isConnected) return;
     const a = this.app;
     const left = a.scrollHeight - a.scrollTop - a.clientHeight;
@@ -1287,7 +1336,7 @@ export class MarginApp {
   }
 
   private async load(attempt = 0, emptyPages = 0): Promise<void> {
-    if (this.tab === 'groups' || this.tab === 'fav' || this.tab === 'ai') return;
+    if (this.tab === 'groups' || this.tab === 'fav' || this.tab === 'topics' || this.tab === 'ai') return;
     if (!this.feedActive()) return;
     if (this.batchOn()) return this.loadFirstBatch(attempt);
     if (this.loading || this.done || this.fillRetry) return;
@@ -1343,6 +1392,11 @@ export class MarginApp {
 /** 首页分组数据是否变化：只比较会影响分组聚合和显示数量的字段 */
 function groupKey(s: Settings): string {
   return JSON.stringify([s.homeGroups, s.homeGroupSize, s.homeGroupUngrouped]);
+}
+
+/** 首页主题的来源和顺序是否变化 */
+function topicsKey(s: Settings): string {
+  return JSON.stringify([s.homeTopics, s.homeGroupSize]);
 }
 
 /** 首页收藏夹的选择结果是否变化（顺序也影响区块顺序） */

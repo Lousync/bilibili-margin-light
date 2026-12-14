@@ -21,6 +21,10 @@ export function normalizeAiModel(value: unknown): string {
 
 /** 首页手动分组：一组关注 UP 的合集，每组在首页显示成一行卡片 */
 export interface HomeGroup { id: string; name: string; mids: string[] }
+export type HomeTab = 'groups' | 'fav' | 'topics' | 'ai' | 'classic';
+export function normalizeHomeTab(value: unknown): HomeTab {
+  return value === 'classic' || value === 'fav' || value === 'topics' || value === 'ai' ? value : 'groups';
+}
 export const HOME_GROUP_SIZES = [4, 6, 8, 12] as const;
 export type HomeGroupSize = typeof HOME_GROUP_SIZES[number];
 const HOME_GROUP_LIMIT = 30;
@@ -53,6 +57,115 @@ export function normalizeHomeGroups(value: unknown): HomeGroup[] {
     seen.add(id);
     out.push({ id, name, mids });
     if (out.length >= HOME_GROUP_LIMIT) break;
+  }
+  return out;
+}
+
+/** 首页主题来源：B 站合集 / 系列按集数顺序，单集只显示一个视频。 */
+export type HomeTopicSourceKind = 'season' | 'series' | 'video';
+export interface HomeTopicSource {
+  /** 本地来源 id，用于排序和删除 */
+  id: string;
+  kind: HomeTopicSourceKind;
+  /** 合集/系列的 UP mid；单集为作者 mid（可为空） */
+  mid: string;
+  /** season_id / series_id / bvid */
+  sid: string;
+  name: string;
+  cover: string;
+  /** 合集总集数；单集固定 1 */
+  total: number;
+}
+/** 首页主题：多个课程合集、系列或单集聚成一个学习主题 */
+export interface HomeTopic {
+  id: string;
+  name: string;
+  sources: HomeTopicSource[];
+}
+export const HOME_TOPIC_LIMIT = 20;
+export const HOME_TOPIC_SOURCES_LIMIT = 30;
+
+export function newHomeTopicId(): string {
+  return `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export function newHomeTopicSourceId(): string {
+  return `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function topicCover(value: unknown): string {
+  const raw = typeof value === 'string' ? value.trim().slice(0, 500) : '';
+  if (!raw) return '';
+  if (raw.startsWith('//')) return `https:${raw}`;
+  if (/^http:\/\//i.test(raw)) return `https://${raw.slice(7)}`;
+  return /^https:\/\//i.test(raw) ? raw : '';
+}
+
+function normalizeTopicSource(raw: unknown, fallbackId: string): HomeTopicSource | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const kind = r.kind === 'season' || r.kind === 'series' || r.kind === 'video' ? r.kind : null;
+  if (!kind) return null;
+  const mid = typeof r.mid === 'string' || typeof r.mid === 'number' ? String(r.mid).trim() : '';
+  let sid = typeof r.sid === 'string' ? r.sid.trim() : '';
+  if (kind === 'video') {
+    if (!/^BV[0-9A-Za-z]{10}$/.test(sid)) return null;
+  } else if (!/^[1-9]\d{0,19}$/.test(sid) || !/^[1-9]\d{0,19}$/.test(mid)) {
+    return null;
+  }
+  if (kind === 'video') sid = sid.replace(/^bv/i, 'BV');
+  let id = typeof r.id === 'string' ? r.id.trim().slice(0, 64) : '';
+  if (!id) id = fallbackId;
+  const name = typeof r.name === 'string' ? r.name.trim().slice(0, 120) : '';
+  const total = kind === 'video' ? 1 : Math.max(0, Math.min(100000, Math.floor(Number(r.total) || 0)));
+  return {
+    id,
+    kind,
+    mid: kind === 'video' && !/^[1-9]\d{0,19}$/.test(mid) ? '' : mid,
+    sid,
+    name: name || (kind === 'video' ? '单集视频' : kind === 'series' ? '系列' : '合集'),
+    cover: topicCover(r.cover),
+    total,
+  };
+}
+
+/** 只保留可用的主题结构；缺失/重复的 id 会生成稳定的本地 id。 */
+export function normalizeHomeTopics(value: unknown): HomeTopic[] {
+  if (!Array.isArray(value)) return [];
+  const seenTopics = new Set<string>();
+  const out: HomeTopic[] = [];
+  for (const [index, raw] of value.entries()) {
+    if (!raw || typeof raw !== 'object') continue;
+    const r = raw as Record<string, unknown>;
+    const name = typeof r.name === 'string' ? r.name.trim().slice(0, 24) : '';
+    if (!name) continue;
+    let id = typeof r.id === 'string' ? r.id.trim().slice(0, 64) : '';
+    if (!id) id = `t-${index + 1}`;
+    while (seenTopics.has(id)) id = `${id}-${seenTopics.size + 1}`;
+    seenTopics.add(id);
+
+    const sources: HomeTopicSource[] = [];
+    const seenSources = new Set<string>();
+    const sourceIds = new Set<string>();
+    if (Array.isArray(r.sources)) {
+      for (const [sourceIndex, entry] of r.sources.entries()) {
+        const source = normalizeTopicSource(entry, `s-${sourceIndex + 1}`);
+        if (!source) continue;
+        const key = `${source.kind}:${source.mid}:${source.sid}`;
+        if (seenSources.has(key)) continue;
+        seenSources.add(key);
+        const baseId = source.id;
+        let sourceId = baseId;
+        let suffix = 1;
+        while (sourceIds.has(sourceId)) sourceId = `${baseId}-${++suffix}`;
+        sourceIds.add(sourceId);
+        source.id = sourceId;
+        sources.push(source);
+        if (sources.length >= HOME_TOPIC_SOURCES_LIMIT) break;
+      }
+    }
+    out.push({ id, name, sources });
+    if (out.length >= HOME_TOPIC_LIMIT) break;
   }
   return out;
 }
@@ -174,10 +287,12 @@ export interface Settings {
   /** 首页每行几个视频：0 = 按窗口宽度自动，4 / 5 = 固定 */
   cols: 0 | 4 | 5 | 6;
   /** 首页默认分区；rcmd / popular / following 是旧值，读取时统一归一为 groups */
-  homeDefaultTab: 'rcmd' | 'popular' | 'following' | 'groups' | 'fav' | 'ai' | 'classic';
+  homeDefaultTab: 'rcmd' | 'popular' | 'following' | HomeTab;
   classicSources: ClassicSource[];
   /** 首页手动分组；空数组时首页回退成全部关注 */
   homeGroups: HomeGroup[];
+  /** 首页主题分组：课程合集、系列或单集组成的主题 */
+  homeTopics: HomeTopic[];
   /** 每个分组默认显示几张卡片 */
   homeGroupSize: HomeGroupSize;
   /** 未归入任何分组的关注 UP 单独成区 */
@@ -329,6 +444,7 @@ export const DEFAULTS: Settings = {
   homeDefaultTab: 'groups',
   classicSources: [...CLASSIC_SOURCES],
   homeGroups: [],
+  homeTopics: [],
   homeGroupSize: 8,
   homeGroupUngrouped: true,
   homeFavFolders: [],
@@ -444,9 +560,10 @@ function merge(raw: (Partial<Settings> & { autoUpdate?: unknown; palette?: unkno
     dynamicSize: r.dynamicSize === 14 || r.dynamicSize === 18 || r.dynamicSize === 20 ? r.dynamicSize : 16,
     feedAutoRefresh: r.feedAutoRefresh === true,
     zoom: r.zoom === 110 || r.zoom === 120 ? r.zoom : 100,
-    homeDefaultTab: r.homeDefaultTab === 'classic' ? 'classic' : r.homeDefaultTab === 'fav' ? 'fav' : r.homeDefaultTab === 'ai' ? 'ai' : 'groups',
+    homeDefaultTab: normalizeHomeTab(r.homeDefaultTab),
     classicSources: normalizeClassicSources(r.classicSources),
     homeGroups: normalizeHomeGroups(r.homeGroups),
+    homeTopics: normalizeHomeTopics(r.homeTopics),
     homeGroupSize: normalizeHomeGroupSize(r.homeGroupSize),
     homeGroupUngrouped: r.homeGroupUngrouped !== false,
     homeFavFolders: normalizeHomeFavFolders(r.homeFavFolders),
@@ -588,9 +705,10 @@ export function sanitizeSettings(raw: unknown): Settings | null {
   if (r.zoom === 100 || r.zoom === 110 || r.zoom === 120) out.zoom = r.zoom;
   if (r.titleFont === 'serif' || r.titleFont === 'sans') out.titleFont = r.titleFont;
   if (r.cols === 0 || r.cols === 4 || r.cols === 5 || r.cols === 6) out.cols = r.cols;
-  out.homeDefaultTab = r.homeDefaultTab === 'classic' ? 'classic' : r.homeDefaultTab === 'fav' ? 'fav' : r.homeDefaultTab === 'ai' ? 'ai' : 'groups';
+  out.homeDefaultTab = normalizeHomeTab(r.homeDefaultTab);
   out.classicSources = normalizeClassicSources(r.classicSources);
   out.homeGroups = normalizeHomeGroups(r.homeGroups);
+  out.homeTopics = normalizeHomeTopics(r.homeTopics);
   out.homeGroupSize = normalizeHomeGroupSize(r.homeGroupSize);
   out.homeGroupUngrouped = r.homeGroupUngrouped !== false;
   out.homeFavFolders = normalizeHomeFavFolders(r.homeFavFolders);

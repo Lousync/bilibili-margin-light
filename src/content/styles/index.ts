@@ -17,5 +17,6 @@ import batch from './10-batch.css?inline';
 import settings from './11-settings.css?inline';
 import materials from './12-materials.css?inline';
 import ai from './12-ai.css?inline';
+import topics from './13-topics.css?inline';
 
-export default [base, header, mediaCards, cards, glass_folder, footprint, watch, overlays, home_search, appearance, batch, settings, materials, ai].join('');
+export default [base, header, mediaCards, cards, glass_folder, footprint, watch, overlays, home_search, appearance, batch, settings, materials, ai, topics].join('');

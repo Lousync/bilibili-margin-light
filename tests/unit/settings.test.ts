@@ -135,7 +135,7 @@ describe('settings 迁移（merge / loadSettings）', () => {
     expect(clampPaletteSpeed(999)).toBe(200);
   });
   beforeEach(() => { store.clear(); setChromeMock(); });
-  it('首页默认分组，旧设置归一，收藏夹和经典标签可保留', async () => {
+  it('首页默认分组，旧设置归一，收藏夹/主题/AI/经典标签可保留', async () => {
     expect(DEFAULTS.homeDefaultTab).toBe('groups');
     expect((await loadSettings()).homeDefaultTab).toBe('groups');
     for (const homeDefaultTab of ['rcmd', 'popular', 'following'] as const) {
@@ -143,7 +143,7 @@ describe('settings 迁移（merge / loadSettings）', () => {
       expect((await loadSettings()).homeDefaultTab).toBe('groups');
       expect(sanitizeSettings({ homeDefaultTab })?.homeDefaultTab).toBe('groups');
     }
-    for (const homeDefaultTab of ['classic', 'fav', 'ai'] as const) {
+    for (const homeDefaultTab of ['classic', 'fav', 'topics', 'ai'] as const) {
       store.set('margin:settings', { homeDefaultTab });
       expect((await loadSettings()).homeDefaultTab).toBe(homeDefaultTab);
       expect(sanitizeSettings({ homeDefaultTab })?.homeDefaultTab).toBe(homeDefaultTab);
@@ -193,6 +193,41 @@ describe('settings 迁移（merge / loadSettings）', () => {
     expect(saved.homeGroups[2]).toMatchObject({ id: 'g-tech', name: '科技', mids: ['5'] });
     expect(sanitizeSettings({ homeGroups: groups })?.homeGroups).toHaveLength(3);
     expect(sanitizeSettings({ homeGroups: 'bad' })?.homeGroups).toEqual([]);
+  });
+
+  it('首页主题保存、来源去重和非法值清洗', async () => {
+    expect(DEFAULTS.homeTopics).toEqual([]);
+    const topics = [
+      {
+        id: 't-math',
+        name: '考研数学',
+        sources: [
+          { id: 's1', kind: 'season', mid: '123', sid: '456', name: '高数基础', cover: '//i0.hdslb.com/a.jpg', total: 30 },
+          { id: 's1', kind: 'series', mid: '123', sid: '789', name: '线代强化', cover: 'http://i0.hdslb.com/b.jpg', total: 10 },
+          { id: 's2', kind: 'video', mid: '9', sid: 'BV1xx411c7mD', name: '单个视频', cover: '', total: 99 },
+          { id: 's3', kind: 'video', sid: 'not-a-bv', name: '非法视频', total: 1 },
+          { id: 's4', kind: 'season', sid: '999', name: '缺 UP', total: 3 },
+        ],
+      },
+      { id: 't-math', name: '重复 id 的主题', sources: [] },
+      { id: '', name: '   ', sources: [] },
+      { id: 't-rust', name: 'Rust 学习', sources: [] },
+    ];
+    await saveSettings({ homeTopics: topics });
+    const saved = await loadSettings();
+    expect(saved.homeTopics).toHaveLength(3);
+    expect(saved.homeTopics[0]).toMatchObject({ id: 't-math', name: '考研数学' });
+    expect(saved.homeTopics[0].sources).toHaveLength(3);
+    expect(saved.homeTopics[0].sources[0]).toMatchObject({
+      kind: 'season', mid: '123', sid: '456', cover: 'https://i0.hdslb.com/a.jpg',
+    });
+    expect(saved.homeTopics[0].sources[1]).toMatchObject({
+      kind: 'series', cover: 'https://i0.hdslb.com/b.jpg',
+    });
+    expect(saved.homeTopics[0].sources[2]).toMatchObject({ kind: 'video', total: 1 });
+    expect(saved.homeTopics[1].id).not.toBe('t-math');
+    expect(saved.homeTopics[2]).toMatchObject({ id: 't-rust', sources: [] });
+    expect(sanitizeSettings({ homeTopics: 'bad' })?.homeTopics).toEqual([]);
   });
 
   it('分组卡片数和未分组开关可保存，非法值回落', async () => {

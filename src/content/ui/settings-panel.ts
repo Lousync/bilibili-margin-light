@@ -1,6 +1,6 @@
 import { glassChoices, glassChoiceOf, glassPatch, type GlassChoice } from '../../shared/glass-choice';
 import type { BgMode, ClassicSource, HomeBit, HomeSection, Settings, ShaderId, Theme } from '../../shared/settings';
-import { BG_IMAGE_KEY, clampPaletteSpeed, cleanFont, DEFAULTS, HOME_BITS, HOME_GROUP_SIZES, HOME_SECTION_NAMES, REDESIGN_PAGES, REDESIGN_LABELS, normalizeHomeOrder, replaceSettings, sanitizeSettings, saveSettings } from '../../shared/settings';
+import { BG_IMAGE_KEY, clampPaletteSpeed, cleanFont, DEFAULTS, HOME_BITS, HOME_GROUP_SIZES, HOME_SECTION_NAMES, normalizeHomeOrder, normalizeHomeTab, REDESIGN_PAGES, REDESIGN_LABELS, replaceSettings, sanitizeSettings, saveSettings } from '../../shared/settings';
 import { BG_WALLPAPER_SUMMARY_KEY, clampWallpaperBlur, clampWallpaperRate, WALLPAPER_RATES, type WallpaperFit, type WallpaperRotate, type WallpaperSummary } from '../../shared/wallpaper';
 import { sanitizeActivity } from '../../shared/activity';
 import { exportActivity, importActivity } from '../footprint/store';
@@ -19,6 +19,7 @@ import { releaseHistory } from './release-history';
 import { createCityPicker } from './city-picker';
 import { createFavPicker } from './fav-picker';
 import { createGroupEditor } from './group-editor';
+import { createTopicEditor } from './topic-editor';
 import { createAiSettings } from './ai-settings';
 import { forgetSearch } from '../api/search-history';
 import { checkRelease, newerRelease, ReleaseRateLimited } from '../../shared/releases';
@@ -169,9 +170,9 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
   void loadLoc().then(paintCity, () => say('天气位置读取失败，请重试'));
   const cityBox = cityPicker.el;
   const cols = segmented<string>([['0', '自动'], ['4', '4 个'], ['5', '5 个'], ['6', '6 个']], String(s0.cols), (v) => save({ cols: Number(v) as 0 | 4 | 5 | 6 }));
-  const homeDefaultTab = segmented<'groups' | 'fav' | 'ai' | 'classic'>(
-    [['groups', '分组'], ['fav', '收藏夹'], ['ai', 'AI'], ['classic', '老片回顾']],
-    s0.homeDefaultTab === 'classic' ? 'classic' : s0.homeDefaultTab === 'fav' ? 'fav' : s0.homeDefaultTab === 'ai' ? 'ai' : 'groups',
+  const homeDefaultTab = segmented<'groups' | 'fav' | 'topics' | 'ai' | 'classic'>(
+    [['groups', '分组'], ['fav', '收藏夹'], ['topics', '主题'], ['ai', 'AI'], ['classic', '老片回顾']],
+    normalizeHomeTab(s0.homeDefaultTab),
     (v) => save({ homeDefaultTab: v }),
   );
   // 首页手动分组：编辑器内部自己保存 homeGroups；失败的提示仍走设置页的 toast
@@ -179,6 +180,14 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
     get,
     save: (patch) => save(patch).catch((error) => {
       say('分组保存失败，请重试');
+      throw error;
+    }),
+  });
+  // 首页主题：课程合集 / 系列 / 单集；编辑器内部自己保存 homeTopics
+  const topicEditor = createTopicEditor({
+    get,
+    save: (patch) => save(patch).catch((error) => {
+      say('主题保存失败，请重试');
       throw error;
     }),
   });
@@ -788,6 +797,8 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
 
   const groupsBlock = block('首页分组', '每个分组在首页显示成一行卡片；先新建分组，再把关注的 UP 放进去', editor.el);
   groupsBlock.id = 'stg-home-groups';
+  const topicsBlock = block('主题分组', '把课程合集、系列或单集整理成学习主题；一个主题可放多个来源，按顺序显示并记录看到哪里', topicEditor.el);
+  topicsBlock.id = 'stg-home-topics';
 
   sheet.section('home', '首页', '首页显示什么、怎么排。',
     row('搜索框', '关掉后用顶栏的小搜索框', searchT),
@@ -800,8 +811,9 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
       block('卡片信息', '选择首页视频卡片显示的信息和播放按钮', cardBits)),
     block('每行视频', '自动按窗口宽度排 6–8 个；也可以固定 4 / 5 / 6 个，卡片更大', cols),
     groupsBlock,
+    topicsBlock,
     favBlock,
-    block('每组卡片数', '首页分组/收藏夹每个区块默认显示几张卡片', groupSizeS),
+    block('每组卡片数', '首页分组/收藏夹/主题每个区块默认显示几张卡片', groupSizeS),
     row('未分组单独成区', '没有归入任何分组的关注 UP 是否单独显示', groupUngroupedT),
     block('首页默认分区', '下次打开首页时显示', homeDefaultTab),
     block('老片回顾来源', '随机回顾里包含的视频来源，至少保留一项', classicSources),
@@ -917,7 +929,7 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
     [searchT, { homeHide: ['search'] }], [dateT, { homeHide: ['date'] }], [refreshT, { homeHide: ['refresh'] }],
     [foot, 'footprint'], [wxT, 'weather'], [cardBits, { homeHide: CARD_BITS.map(([bit]) => bit) }],
     [cols, 'cols'], [homeDefaultTab, 'homeDefaultTab'], [classicSources, 'classicSources'], [homeWidth, 'homeWidth'],
-    [editor.el, 'homeGroups'], [favPicker.el, 'homeFavFolders'], [groupSizeS, 'homeGroupSize'], [groupUngroupedT, 'homeGroupUngrouped'],
+    [editor.el, 'homeGroups'], [topicEditor.el, 'homeTopics'], [favPicker.el, 'homeFavFolders'], [groupSizeS, 'homeGroupSize'], [groupUngroupedT, 'homeGroupUngrouped'],
     [orderBox, 'homeOrder'], [batchNavT, 'batchNav'], [batchAutoSizeT, 'batchAutoSize'], [batchSizeIn, 'batchSize'],
     [batchPrefetchT, 'batchPrefetch'], [batchRefreshT, 'batchRefresh'], [tabRefreshT, 'tabRefresh'],
     [searchStyle, 'searchStyle'], [palSpeedIn, 'paletteSpeed'], [cmdKT, 'cmdK'],
@@ -1007,6 +1019,7 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
       order = normalizeHomeOrder(s.homeOrder);
       paintOrder();
       editor.sync(s);
+      topicEditor.sync(s);
       favPicker.sync(s);
       groupSizeS.set(String(s.homeGroupSize));
       groupUngroupedT.setAttribute('aria-checked', String(s.homeGroupUngrouped));
@@ -1029,7 +1042,7 @@ function buildSettingsPanel(sheet: SettingsPage, get: () => Settings, currentSha
       msgT.setAttribute('aria-checked', String(s.msgRemind));
       adsT.setAttribute('aria-checked', String(s.hideAds));
       cols.set(String(s.cols));
-      homeDefaultTab.set(s.homeDefaultTab === 'classic' ? 'classic' : s.homeDefaultTab === 'fav' ? 'fav' : s.homeDefaultTab === 'ai' ? 'ai' : 'groups');
+      homeDefaultTab.set(normalizeHomeTab(s.homeDefaultTab));
       ai.sync(s);
       classicSources.set(s.classicSources);
       homeWidth.set(s.homeWidth);
