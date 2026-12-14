@@ -9,7 +9,8 @@
 | --- | --- | --- |
 | `upstream` | `git@github.com:jiuyang5354/bilibili-margin.git` | 上游正式仓库 |
 | `gitee` | `https://gitee.com/jiuyang5354/bilibili-margin.git` | 上游国内镜像，拉取快 |
-| `origin` | `git@github.com:Lousync/bilibili-margin-light.git` | 个人 GitHub 仓库（已创建） |
+| `origin` | `git@github.com:Lousync/bilibili-margin-light.git` | 个人 GitHub 仓库（旧） |
+| `plugin` | `git@github.com:Lousync/bilibli_light_plugin.git` | 新个人 GitHub 仓库（已推送 `main` / `custom/quiet`） |
 
 | 分支 | 用途 |
 | --- | --- |
@@ -41,7 +42,7 @@ npm run build
 - 构建结果在 `dist/`，在 `chrome://extensions` 开启开发者模式后“加载已解压的扩展程序”，选择 `dist/`。
 - `npm run build` 会先跑 `tsc --noEmit`，并校验 `package.json`、`public/manifest.json` 与 `CHANGELOG.md` 的版本一致性。
 - 改版本号时要同步四处：`package.json`、`package-lock.json`、`public/manifest.json`、`CHANGELOG.md` / `CHANGELOG.en.md`。
-- `npm run test:unit`：685 个单元测试，基线全绿。
+- `npm run test:unit`：723 个单元测试，基线全绿。
 - `npm run test:smoke`：需要先 build，用 Playwright 跑浏览器冒烟。
 - `npm run pack`：生成 `margin.zip`；`npm run pack:firefox` 生成 Firefox 包。
 
@@ -137,6 +138,21 @@ npm run build
 - 隐私：默认不同意，开启 `aiConsent` 后才发送摘要；详见 `PRIVACY.md`。
 - 单测在 `tests/unit/ai.test.ts` 和 `tests/unit/settings.test.ts`。
 
+### 8. 首页主题（课程 / 系列）
+
+- 设置字段：`Settings.homeTopics`（`{ id, name, sources: HomeTopicSource[] }[]`）。一个主题可放多个来源；来源类型为 B 站 `season` 合集、`series` 系列或 `video` 单集。`homeDefaultTab` 增加 `topics`。
+- 粘贴入口支持：`space.bilibili.com/{mid}/lists/{id}?type=season|series`、旧版 `channel/collectiondetail` / `seriesdetail`、视频链接和裸 BV 号。粘贴合集内的视频时，会提示“添加整个合集”或“只加这个单集”。
+- 数据层：`src/content/api/topics.ts`
+  - 只读 B 站公开合集目录和视频信息；合集按分集顺序加载（最多 200 集），系列按 `asc` 排序。
+  - `historyList('archive')` 读取最近观看历史，用 bvid 标记 `已看` / `看到 mm:ss`；不读取 Cookie、不写 B 站。
+  - `buildTopicSections()` 纯聚合：计算每个主题的总集数、已看数、下一集和 `继续学习` 位置；优先回到看到一半的视频，其次从最近看完的下一集继续。
+- UI：
+  - `src/content/ui/topic-editor.ts`：设置页「首页 → 主题分组」编辑器，支持新建、重命名、排序、删除、添加/移除来源。
+  - `src/content/ui/topics-home.ts`：首页「主题」tab，按主题显示来源子区块、进度角标和「开始学习 / 继续学习 / 重新学习」。
+  - `src/content/ui/app.ts`：`topics` tab 的挂载、切换、刷新；`openTopicSettings()` 定位到 `#stg-home-topics`。
+- 隐私：只读 B 站公开合集和本人观看历史；主题配置存在本机 `margin:settings`，不发送给任何第三方。
+- 单测在 `tests/unit/topics.test.ts` 和 `tests/unit/settings.test.ts`。
+
 ## 风险与边界
 
 - **选择器是主要维护成本**：B 站改版会先坏 `native-filter.ts` 的 `RULES`、`global.css` 的 `col_*`、原生卡片文本解析；自家 `article.card` 结构风险较低。
@@ -147,12 +163,15 @@ npm run build
 
 ## GitHub 远端仓库
 
-个人仓库已创建：<https://github.com/Lousync/bilibili-margin-light>。
-当前 `origin` 指向 `git@github.com:Lousync/bilibili-margin-light.git`，已推送并跟踪 `custom/quiet`。
-后续改完提交后直接：
+旧个人仓库：<https://github.com/Lousync/bilibili-margin-light>，远程名 `origin`，跟踪 `custom/quiet`。
+新个人仓库：<https://github.com/Lousync/bilibli_light_plugin>，远程名 `plugin`，已推送 `main` / `custom/quiet`。
+
+后续改完提交后：
 
 ```bash
-git push
+git push origin custom/quiet
+git push plugin custom/quiet:custom/quiet
+git push plugin custom/quiet:main   # 需要同步默认分支时
 ```
 
-`dev` / `main` 目前没有推到 `origin`；需要时再执行 `git push origin dev main`。
+`dev` / `main` 目前没有推到个人仓库；需要时再显式推送。
